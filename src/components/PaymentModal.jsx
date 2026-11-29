@@ -68,7 +68,7 @@ function detectPlatform() {
 const formatINR = (n) =>
   Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
-/* ============================ ICONS ============================ */
+
 const Icon = {
   Lock: (p) => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...p}>
