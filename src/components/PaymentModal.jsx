@@ -3,7 +3,7 @@ import { QRCodeSVG } from "qrcode.react";
 import API from "../services/api";
 import { toast } from "react-toastify";
 
-/* ============================ CONFIG ============================ */
+
 const BRAND_NAME = "Golden Kitchen";
 const UPI_ID = "golden120029604689@canara";
 // Name registered with the bank (taken from the original Canara QR)
