@@ -35,7 +35,7 @@ const includes = (query, ...fields) =>
 
 /* Day prices (keep in sync with the backend). */
 const FULL_DAY_COMBO = 200; // breakfast + lunch + dinner on one day
-const TWO_MEAL_COMBO = 150; // any two different meals on one day
+const TWO_MEAL_COMBO = 145; // any two different meals on one day
 
 /*
   Every complete set of B + L + D costs FULL_DAY_COMBO.
