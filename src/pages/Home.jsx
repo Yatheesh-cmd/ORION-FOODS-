@@ -8,9 +8,6 @@ import {
   FaPlus,
   FaMinus,
   FaCheckCircle,
-  FaUser,
-  FaUserTie,
-  FaUserShield,
   FaBolt,
   FaTimes,
   FaTag,
@@ -29,10 +26,19 @@ import { GiHotMeal } from "react-icons/gi";
 import { MdOutlineFastfood, MdPayment } from "react-icons/md";
 
 import { about1, about2 } from "../assets/index";
-import { PRICE, FULL_DAY_PRICE, TWO_MEAL_PRICE, normalCost, autoDayCost, formatINR } from "../assets/utils/pricing";
+import { PRICE, FULL_DAY_PRICE, TWO_MEAL_PRICE, normalCost, formatINR } from "../assets/utils/pricing";
 
 const CHEF_LOGO =
   "https://png.pngtree.com/png-clipart/20240202/original/pngtree-chef-logo-for-culinary-png-image_14215663.png";
+
+/* Price of a day that has breakfast + lunch + dinner together (keep in sync with the backend). */
+const FULL_DAY_COMBO = 200;
+
+/* Every complete set of B + L + D costs FULL_DAY_COMBO, the remaining meals cost their normal price. */
+const dayCost = (b, l, d) => {
+  const sets = Math.min(b, l, d);
+  return sets * FULL_DAY_COMBO + normalCost(b - sets, l - sets, d - sets);
+};
 
 /* ------------------------------------------------------------------ */
 /*  Real food photos for the meal cards (optional)                     */
@@ -348,13 +354,10 @@ function SampleOrderCard() {
   const change = (key, delta) =>
     setCounts((c) => ({ ...c, [key]: Math.max(0, Math.min(9, c[key] + delta)) }));
 
-  const picked = SAMPLE_MEALS.filter((m) => counts[m.key] > 0);
   const items = SAMPLE_MEALS.reduce((sum, m) => sum + counts[m.key], 0);
-  const regular = normalCost(counts.breakfast, counts.lunch, counts.dinner);
-  const comboPossible = picked.length >= 2;
-  const offerOn = comboPossible && picked.every((m) => counts[m.key] === 1);
-  const payable = offerOn ? autoDayCost(counts.breakfast, counts.lunch, counts.dinner) : regular;
-  const saved = regular - payable;
+  // breakfast + lunch + dinner together on one day = full day price
+  const fullDay = Math.min(counts.breakfast, counts.lunch, counts.dinner) >= 1;
+  const payable = dayCost(counts.breakfast, counts.lunch, counts.dinner);
 
   return (
     <div className="relative mx-auto w-full max-w-md">
@@ -479,16 +482,6 @@ function SampleOrderCard() {
                 <p className="text-sm font-medium text-blue-100">Total amount</p>
               </div>
               <div className="flex-none text-right">
-                {offerOn && (
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-white">
-                      <FaTimes className="text-[8px]" />
-                    </span>
-                    <span className="text-base font-semibold tabular-nums text-blue-200/70 line-through decoration-red-400 decoration-2">
-                      {formatINR(regular)}
-                    </span>
-                  </div>
-                )}
                 <span
                   key={payable}
                   className="home-bump inline-block font-display text-3xl font-extrabold tabular-nums"
@@ -498,20 +491,24 @@ function SampleOrderCard() {
               </div>
             </div>
 
-            {offerOn && (
+            {fullDay && (
               <div className="relative flex items-center justify-between gap-2 bg-gradient-to-r from-green-500 to-emerald-500 px-4 py-2.5 text-sm font-bold text-white sm:px-5">
                 <span className="flex min-w-0 items-center gap-2">
                   <FaTag className="flex-none text-xs" />
-                  <span className="truncate">
-                    {picked.length === 3 ? "Full day combo offer" : "Two meal combo offer"}
-                  </span>
+                  <span className="truncate">Full day price</span>
                 </span>
                 <span className="flex-none rounded-full bg-white/20 px-3 py-0.5 tabular-nums">
-                  Saved {formatINR(saved)}
+                  B + L + D · {formatINR(FULL_DAY_COMBO)}
                 </span>
               </div>
             )}
           </div>
+
+          {!fullDay && (
+            <p className="mt-2 text-center text-[11px] font-semibold text-slate-500">
+              Take breakfast, lunch and dinner together for {formatINR(FULL_DAY_COMBO)} a day
+            </p>
+          )}
 
           {/* 10-day auto order offer */}
           <div className="mt-3 rounded-2xl border border-orange-200 bg-gradient-to-r from-orange-50 to-amber-50 p-3">
@@ -531,11 +528,6 @@ function SampleOrderCard() {
                 <p className="text-base font-extrabold tabular-nums text-slate-900">{formatINR(TWO_MEAL_PRICE)}</p>
               </div>
             </div>
-            {comboPossible && !offerOn && (
-              <p className="mt-2 text-center text-[11px] font-semibold text-orange-700">
-                Combo offer applies when you pick 1 of each meal per day
-              </p>
-            )}
           </div>
         </div>
       </div>
@@ -1705,18 +1697,6 @@ function MenuShowcase() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Static data                                                        */
-/* ------------------------------------------------------------------ */
-
-const ROLES = [
-  { icon: FaUser, name: "Customer", text: "Order meals, pay, view balance" },
-  { icon: FaUserTie, name: "Staff", text: "Prepare and deliver orders" },
-  { icon: FaUserShield, name: "Admin", text: "Manage users, menu and payments" },
-];
-
-const TRACK = ["Placed", "Preparing", "Delivered"];
-
-/* ------------------------------------------------------------------ */
 /*  Page                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -2076,47 +2056,6 @@ export default function Home() {
               <p className="mt-3 text-sm leading-relaxed text-slate-600">
                 Pay with UPI or GPay and see every payment and balance in one list.
               </p>
-            </div>
-          </Reveal>
-
-          <Reveal className="md:col-span-2">
-            <div className="card h-full p-7 transition duration-300 hover:-translate-y-1 hover:shadow-xl sm:p-8">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-2xl text-blue-700">
-                <FaBolt />
-              </span>
-              <h3 className="mt-6 text-xl font-bold">Fast service</h3>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                Staff see new orders instantly, so meals are ready and delivered on time.
-              </p>
-              <div className="mt-5 flex items-center gap-1.5">
-                {TRACK.map((t, i) => (
-                  <div key={t} className="flex flex-1 flex-col gap-1.5">
-                    <span className={`h-1.5 rounded-full ${i < 2 ? "bg-blue-600" : "bg-slate-200"}`} />
-                    <span className="text-[10px] font-medium text-slate-500">{t}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Reveal>
-
-          <Reveal className="md:col-span-4" delay={120}>
-            <div className="card h-full p-7 transition duration-300 hover:shadow-xl sm:p-8">
-              <h3 className="text-xl font-bold">A dashboard for every role</h3>
-              <p className="mt-2 text-sm text-slate-500">Each person signs in and sees only what they need.</p>
-              <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                {ROLES.map(({ icon: Icon, name, text }) => (
-                  <div
-                    key={name}
-                    className="group rounded-2xl border border-slate-100 bg-slate-50 p-4 transition hover:border-blue-200 hover:bg-blue-50/50"
-                  >
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm transition group-hover:bg-blue-700 group-hover:text-white">
-                      <Icon />
-                    </span>
-                    <p className="mt-3 font-semibold text-slate-900">{name}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500">{text}</p>
-                  </div>
-                ))}
-              </div>
             </div>
           </Reveal>
         </div>
