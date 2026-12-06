@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
+import { FaMapMarkerAlt, FaExternalLinkAlt } from "react-icons/fa";
 import API from "../services/api";
 import {
   buildReportHTML,
@@ -10,6 +11,7 @@ import {
   toDateInput,
   todayInput,
 } from "../assets/utils/report";
+import { hasLocation, mapsLink } from "../assets/utils/delivery";
 
 /* ---------- report helpers ---------- */
 const buildCols = (showDate) => [
@@ -44,7 +46,12 @@ const longDate = (value) => {
   if (!v) return "";
   const d = new Date(`${v}T00:00:00`);
   if (Number.isNaN(d.getTime())) return v;
-  return d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return d.toLocaleDateString("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 };
 
 /* ---------- small UI ---------- */
@@ -73,6 +80,22 @@ function Stat({ label, value, tone = "bg-white border border-slate-200", text = 
   );
 }
 
+function LocationButton({ location }) {
+  if (!hasLocation(location)) return null;
+  return (
+    <a
+      href={mapsLink(location.lat, location.lng)}
+      target="_blank"
+      rel="noreferrer"
+      title="Open delivery location on map"
+      className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-sky-50 text-sky-600 transition hover:bg-sky-100 hover:text-sky-800"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <FaMapMarkerAlt className="text-sm" />
+    </a>
+  );
+}
+
 function OrdersTable({ rows, showDate, emptyText }) {
   const s = sumMeals(rows);
   const th = "px-4 py-3 text-left text-sm font-semibold text-slate-500";
@@ -86,6 +109,7 @@ function OrdersTable({ rows, showDate, emptyText }) {
             <th className={th}>Customer Name</th>
             <th className={th}>Phone</th>
             <th className={th}>Address</th>
+            <th className={`${th} text-center`}>Location</th>
             <th className={`${th} text-right`}>Breakfast</th>
             <th className={`${th} text-right`}>Lunch</th>
             <th className={`${th} text-right`}>Dinner</th>
@@ -94,7 +118,7 @@ function OrdersTable({ rows, showDate, emptyText }) {
         <tbody className="divide-y divide-slate-100">
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={showDate ? 7 : 6} className="px-4 py-10 text-center text-base text-slate-500">
+              <td colSpan={showDate ? 8 : 7} className="px-4 py-10 text-center text-base text-slate-500">
                 {emptyText}
               </td>
             </tr>
@@ -105,6 +129,9 @@ function OrdersTable({ rows, showDate, emptyText }) {
                 <td className={`${td} font-medium text-slate-900`}>{o.customer?.name || "—"}</td>
                 <td className={`${td} whitespace-nowrap`}>{o.customer?.phone || "—"}</td>
                 <td className={td}>{o.customer?.address || "—"}</td>
+                <td className={`${td} text-center`}>
+                  <LocationButton location={o.customer?.location} />
+                </td>
                 <td className={`${td} text-right tabular-nums`}>{o.breakfastCount || 0}</td>
                 <td className={`${td} text-right tabular-nums`}>{o.lunchCount || 0}</td>
                 <td className={`${td} text-right tabular-nums`}>{o.dinnerCount || 0}</td>
@@ -115,7 +142,7 @@ function OrdersTable({ rows, showDate, emptyText }) {
         {rows.length > 0 && (
           <tfoot className="bg-teal-50">
             <tr>
-              <td colSpan={showDate ? 4 : 3} className="px-4 py-3 text-base font-bold text-teal-900">
+              <td colSpan={showDate ? 5 : 4} className="px-4 py-3 text-base font-bold text-teal-900">
                 Total
               </td>
               <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.breakfast}</td>
@@ -200,7 +227,10 @@ function CustomersModal({ open, onClose, customers, orders }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -211,7 +241,9 @@ function CustomersModal({ open, onClose, customers, orders }) {
           <div>
             <h2 className="text-xl font-semibold">{selected ? selected.name : "All customers"}</h2>
             <p className="text-base text-teal-100">
-              {selected ? `${selected.customerId} · ${customerOrders.length} orders` : `${customers.length} customers`}
+              {selected
+                ? `${selected.customerId} · ${customerOrders.length} orders`
+                : `${customers.length} customers`}
             </p>
           </div>
           <button
@@ -253,9 +285,12 @@ function CustomersModal({ open, onClose, customers, orders }) {
                           </p>
                         </div>
                       </div>
-                      <Btn variant="primary" className="!py-1.5 text-sm" onClick={() => setSelected(c)}>
-                        View orders
-                      </Btn>
+                      <div className="flex items-center gap-2">
+                        <LocationButton location={c.location} />
+                        <Btn variant="primary" className="!py-1.5 text-sm" onClick={() => setSelected(c)}>
+                          View orders
+                        </Btn>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -264,9 +299,22 @@ function CustomersModal({ open, onClose, customers, orders }) {
           ) : (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <Btn variant="light" className="!py-2" onClick={() => setSelected(null)}>
-                  ← All customers
-                </Btn>
+                <div className="flex items-center gap-3">
+                  <Btn variant="light" className="!py-2" onClick={() => setSelected(null)}>
+                    ← All customers
+                  </Btn>
+                  <LocationButton location={selected.location} />
+                  {hasLocation(selected.location) && (
+                    <a
+                      href={mapsLink(selected.location.lat, selected.location.lng)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-sky-700 hover:underline"
+                    >
+                      Open in Maps <FaExternalLinkAlt className="text-xs" />
+                    </a>
+                  )}
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     value={sortDir}
@@ -309,7 +357,6 @@ export default function StaffDashboard() {
       const customerList = c.status === "fulfilled" && Array.isArray(c.value.data) ? c.value.data : [];
       if (o.status === "rejected") toast.error("Couldn't load orders");
 
-      // merge customers: full list (if allowed) + customers found in orders
       const map = new Map();
       orderList.forEach((x) => x.customer?._id && map.set(x.customer._id, x.customer));
       customerList.forEach((x) => map.set(x._id, { ...map.get(x._id), ...x }));
@@ -353,7 +400,9 @@ export default function StaffDashboard() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-semibold text-slate-900">Staff dashboard</h1>
-          <p className="mt-1 text-base text-slate-500">Pick a date to see that day's orders, or browse every customer.</p>
+          <p className="mt-1 text-base text-slate-500">
+            Pick a date to see that day's orders, or browse every customer.
+          </p>
         </div>
         <Btn onClick={() => setShowCustomers(true)}>
           Customers
@@ -361,7 +410,6 @@ export default function StaffDashboard() {
         </Btn>
       </header>
 
-      {/* Date picker + actions */}
       <section className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <div>
           <label htmlFor="staff-date" className="mb-1.5 block text-base font-medium text-slate-700">
@@ -386,7 +434,6 @@ export default function StaffDashboard() {
         </div>
       </section>
 
-      {/* Totals for the date */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Orders" value={dayOrders.length} tone="bg-teal-800 text-white" text="text-white" />
         <Stat label="🌅 Breakfast" value={totals.breakfast} tone="bg-amber-50" />
@@ -394,9 +441,10 @@ export default function StaffDashboard() {
         <Stat label="🌙 Dinner" value={totals.dinner} tone="bg-indigo-50" />
       </section>
 
-      {/* Orders of the selected date */}
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-500">Loading…</div>
+        <div className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-500">
+          Loading…
+        </div>
       ) : (
         <OrdersTable rows={dayOrders} showDate={false} emptyText="No orders on this date." />
       )}
