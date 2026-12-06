@@ -16,13 +16,32 @@ import {
   useNow,
 } from "../assets/utils/cutoff";
 
-/* Price of a day that has breakfast + lunch + dinner together (keep in sync with the backend). */
-const FULL_DAY_COMBO = 200;
+/* Day prices (keep in sync with the backend). */
+const FULL_DAY_COMBO = 200; // breakfast + lunch + dinner
+const TWO_MEAL_COMBO = 145; // any two different meals
 
-/* Every complete set of B + L + D costs FULL_DAY_COMBO, the remaining meals cost their normal price. */
-const dayCost = (b, l, d) => {
+/*
+  Every complete set of B + L + D costs FULL_DAY_COMBO.
+  Of what is left, every pair of two different meals costs TWO_MEAL_COMBO
+  (or their normal price, if that is cheaper). Anything else costs its normal price.
+*/
+const dayBreakdown = (b, l, d) => {
   const sets = Math.min(b, l, d);
-  return sets * FULL_DAY_COMBO + normalCost(b - sets, l - sets, d - sets);
+  const rest = { breakfast: b - sets, lunch: l - sets, dinner: d - sets };
+  let total = sets * FULL_DAY_COMBO;
+  let pairs = 0;
+
+  const kinds = Object.keys(rest).filter((k) => rest[k] > 0);
+  if (kinds.length === 2) {
+    const [m1, m2] = kinds;
+    pairs = Math.min(rest[m1], rest[m2]);
+    total += pairs * Math.min(TWO_MEAL_COMBO, PRICE[m1] + PRICE[m2]);
+    rest[m1] -= pairs;
+    rest[m2] -= pairs;
+  }
+
+  total += normalCost(rest.breakfast, rest.lunch, rest.dinner);
+  return { total, sets, pairs };
 };
 
 const MEALS = [
@@ -114,8 +133,9 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   };
 
   const totalMeals = counts.breakfast + counts.lunch + counts.dinner;
-  const totalAmount = dayCost(counts.breakfast, counts.lunch, counts.dinner);
-  const fullDay = Math.min(counts.breakfast, counts.lunch, counts.dinner) >= 1;
+  const { total: totalAmount, sets, pairs } = dayBreakdown(counts.breakfast, counts.lunch, counts.dinner);
+  const fullDay = sets >= 1;
+  const twoMeal = pairs >= 1;
   const extra = totalAmount - (editing ? Number(order.totalCost || 0) : 0);
 
   const handleSubmit = async () => {
@@ -276,6 +296,9 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
                 {totalMeals} {totalMeals === 1 ? "meal" : "meals"}
                 {fullDay && (
                   <span className="ml-1 font-semibold text-emerald-600">· Full day price {formatINR(FULL_DAY_COMBO)}</span>
+                )}
+                {twoMeal && (
+                  <span className="ml-1 font-semibold text-emerald-600">· Two meal price {formatINR(TWO_MEAL_COMBO)}</span>
                 )}
               </p>
               <p className="text-sm font-semibold text-gray-700">Total Amount</p>
