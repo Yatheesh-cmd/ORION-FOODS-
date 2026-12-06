@@ -63,6 +63,10 @@ const ICONS = {
   eye: (<><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>),
   arrow: <path d="M5 12h14M13 5l7 7-7 7" />,
   pin: (<><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="10" r="2.5" /></>),
+  card: (<><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20M6 15h4" /></>),
+  receipt: (<><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z" /><path d="M9 8h6M9 12h6" /></>),
+  users: (<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8" /></>),
+  chart: (<><path d="M3 3v18h18" /><path d="M7 15v3M12 10v8M17 6v12" /></>),
 };
 
 function Icon({ name, className = "h-4 w-4" }) {
@@ -1159,10 +1163,10 @@ function AddPaymentModal({ open, onClose, onSave, customers }) {
 const ENDPOINTS = { payments: "/payments", orders: "/orders", customers: "/customers" };
 
 const TABS = [
-  { id: "payments", label: "Payments", search: "Search by customer or ID" },
-  { id: "orders", label: "Orders", search: "Search by service, customer or date" },
-  { id: "customers", label: "Customers", search: "Search by name, email or phone" },
-  { id: "daily", label: "Total orders", search: "Search by customer or service" },
+  { id: "payments", label: "Payments", icon: "card", search: "Search by customer or ID" },
+  { id: "orders", label: "Orders", icon: "receipt", search: "Search by service, customer or date" },
+  { id: "customers", label: "Customers", icon: "users", search: "Search by name, email or phone" },
+  { id: "daily", label: "Total orders", icon: "chart", search: "Search by customer or service" },
 ];
 
 const ADD_BUTTONS = {
@@ -1177,6 +1181,35 @@ const PAYMENT_FILTERS = [
   { id: "confirmed", label: "Confirmed" },
   { id: "rejected", label: "Rejected" },
 ];
+
+/* One sidebar button: outlined "line" style, filled outline when active. */
+function NavButton({ tab, active, count, onClick, compact = false }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`group flex items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left text-base font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+        compact ? "flex-none whitespace-nowrap" : "w-full"
+      } ${
+        active
+          ? "border-teal-600 bg-teal-50 text-teal-800"
+          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+      }`}
+    >
+      <Icon name={tab.icon} className={`h-[18px] w-[18px] flex-none ${active ? "text-teal-700" : "text-slate-400 group-hover:text-slate-600"}`} />
+      <span className="flex-1">{tab.label}</span>
+      <span
+        className={`rounded-full px-2 py-0.5 text-sm tabular-nums ${
+          active ? "bg-teal-100 text-teal-800" : "bg-slate-100 text-slate-500"
+        }`}
+      >
+        {count}
+      </span>
+    </button>
+  );
+}
 
 export default function AdminDashboard() {
   const [payments, setPayments] = useState([]);
@@ -1675,46 +1708,69 @@ export default function AdminDashboard() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold text-slate-900">Admin dashboard</h1>
-          <p className="mt-1 text-base text-slate-500">
-            Review payments, manage meal orders and keep an eye on customer balances.
-          </p>
-        </div>
-        <Button variant="secondary" onClick={loadAll}>
-          <Icon name="refresh" />
-          Refresh
-        </Button>
-      </header>
-
-      <section aria-label="Summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard highlight onClick={showPending} label="Waiting for review" value={stats.pendingCount} hint={`${formatINR(stats.pendingAmount)} pending`} />
-        <StatCard label="Confirmed payments" value={formatINR(stats.confirmedAmount)} hint={`${stats.confirmedCount} payments`} />
-        <StatCard label="Orders" value={orders.length} hint={`${stats.meals} meals booked`} />
-        <StatCard label="Customers" value={customers.length} hint="Registered accounts" />
-      </section>
-
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="tablist" aria-label="Dashboard sections" className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => switchTab(t.id)}
-                className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-base font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                  tab === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {t.label}
-                <span className="rounded-full bg-slate-200/70 px-1.5 text-sm tabular-nums text-slate-600">{counts[t.id]}</span>
-              </button>
-            ))}
+    <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[90rem] flex-col md:flex-row">
+      {/* ================= SIDEBAR (desktop) ================= */}
+      <aside className="hidden w-64 flex-none border-r border-slate-200 bg-white md:block">
+        <div className="sticky top-16 flex max-h-[calc(100vh-4rem)] flex-col gap-6 overflow-y-auto p-4">
+          <div>
+            <p className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Admin</p>
+            <h2 className="mt-0.5 px-1 text-xl font-semibold text-slate-900">Dashboard</h2>
           </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+
+          <nav role="tablist" aria-label="Dashboard sections" aria-orientation="vertical" className="flex flex-col gap-2">
+            {TABS.map((t) => (
+              <NavButton key={t.id} tab={t} active={tab === t.id} count={counts[t.id]} onClick={() => switchTab(t.id)} />
+            ))}
+          </nav>
+
+          <button
+            type="button"
+            onClick={loadAll}
+            className="mt-auto flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2.5 text-base font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
+            <Icon name="refresh" />
+            Refresh data
+          </button>
+        </div>
+      </aside>
+
+      {/* ================= SECTION BAR (mobile) ================= */}
+      <div className="border-b border-slate-200 bg-white md:hidden">
+        <nav
+          role="tablist"
+          aria-label="Dashboard sections"
+          className="flex gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {TABS.map((t) => (
+            <NavButton key={t.id} tab={t} compact active={tab === t.id} count={counts[t.id]} onClick={() => switchTab(t.id)} />
+          ))}
+        </nav>
+      </div>
+
+      {/* ================= MAIN ================= */}
+      <main className="min-w-0 flex-1 space-y-6 p-4 sm:p-6">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-semibold text-slate-900">{activeTab.label}</h1>
+            <p className="mt-1 text-base text-slate-500">
+              Review payments, manage meal orders and keep an eye on customer balances.
+            </p>
+          </div>
+          <Button variant="secondary" onClick={loadAll} className="md:hidden">
+            <Icon name="refresh" />
+            Refresh
+          </Button>
+        </header>
+
+        <section aria-label="Summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard highlight onClick={showPending} label="Waiting for review" value={stats.pendingCount} hint={`${formatINR(stats.pendingAmount)} pending`} />
+          <StatCard label="Confirmed payments" value={formatINR(stats.confirmedAmount)} hint={`${stats.confirmedCount} payments`} />
+          <StatCard label="Orders" value={orders.length} hint={`${stats.meals} meals booked`} />
+          <StatCard label="Customers" value={customers.length} hint="Registered accounts" />
+        </section>
+
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <SearchInput value={query} onChange={setQuery} placeholder={activeTab.search} />
             {addBtn && (
               <Button onClick={() => openModal(addBtn.kind, null)}>
@@ -1723,46 +1779,46 @@ export default function AdminDashboard() {
               </Button>
             )}
           </div>
-        </div>
 
-        {tab === "payments" && (
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
-            {PAYMENT_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setPaymentFilter(f.id)}
-                aria-pressed={paymentFilter === f.id}
-                className={`rounded-full px-3 py-1 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                  paymentFilter === f.id ? "bg-teal-700 text-white" : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+          {tab === "payments" && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+              {PAYMENT_FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setPaymentFilter(f.id)}
+                  aria-pressed={paymentFilter === f.id}
+                  className={`rounded-full px-3 py-1 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                    paymentFilter === f.id ? "bg-teal-700 text-white" : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {tab === "orders" && filteredOrders.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-slate-500">All {filteredOrders.length} listed orders:</span>
+              <Button size="sm" variant="secondary" onClick={() => runPrint(allOrdersReport(), "All orders")}>
+                <Icon name="printer" />
+                Print
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => runPDF(allOrdersReport(), "all-orders.pdf")}>
+                <Icon name="download" />
+                Download PDF
+              </Button>
+            </div>
+          )}
+
+          <div role="tabpanel">
+            {tab === "payments" && paymentsTable}
+            {tab === "orders" && ordersTable}
+            {tab === "customers" && customersTable}
+            {tab === "daily" && dailyView}
           </div>
-        )}
-
-        {tab === "orders" && filteredOrders.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-slate-500">All {filteredOrders.length} listed orders:</span>
-            <Button size="sm" variant="secondary" onClick={() => runPrint(allOrdersReport(), "All orders")}>
-              <Icon name="printer" />
-              Print
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => runPDF(allOrdersReport(), "all-orders.pdf")}>
-              <Icon name="download" />
-              Download PDF
-            </Button>
-          </div>
-        )}
-
-        <div role="tabpanel">
-          {tab === "payments" && paymentsTable}
-          {tab === "orders" && ordersTable}
-          {tab === "customers" && customersTable}
-          {tab === "daily" && dailyView}
-        </div>
-      </section>
+        </section>
+      </main>
 
       <PaymentReviewModal
         open={ui.open && ui.kind === "payment"}
