@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import API from "../services/api";
 import { PRICE, formatINR, normalCost } from "../assets/utils/pricing";
-import { pincodeMessage } from "../assets/utils/delivery";
-import { DeliveryLocationCard, useCustomerDelivery } from "../components/DeliveryLocation";
+import { pincodeMessage, hasLocation } from "../assets/utils/delivery";
+import { useCustomerDelivery } from "../components/DeliveryLocation";
+import MealLocationPicker from "../components/MealLocationPicker";
 import {
   MEAL_KEYS,
   MEAL_LABEL,
@@ -17,14 +18,9 @@ import {
 } from "../assets/utils/cutoff";
 
 /* Day prices (keep in sync with the backend). */
-const FULL_DAY_COMBO = 200; // breakfast + lunch + dinner
-const TWO_MEAL_COMBO = 145; // any two different meals
+const FULL_DAY_COMBO = 200;
+const TWO_MEAL_COMBO = 145;
 
-/*
-  Every complete set of B + L + D costs FULL_DAY_COMBO.
-  Of what is left, every pair of two different meals costs TWO_MEAL_COMBO
-  (or their normal price, if that is cheaper). Anything else costs its normal price.
-*/
 const dayBreakdown = (b, l, d) => {
   const sets = Math.min(b, l, d);
   const rest = { breakfast: b - sets, lunch: l - sets, dinner: d - sets };
@@ -56,6 +52,8 @@ const COMBOS = [
   { label: "Breakfast + Lunch + Dinner", meals: ["breakfast", "lunch", "dinner"] },
 ];
 
+const emptyLocs = () => ({ breakfast: null, lunch: null, dinner: null });
+
 const defaultDate = () => {
   const tomorrow = addDays(todayIST(), 1);
   return isMealOpen(tomorrow, "dinner") ? tomorrow : addDays(tomorrow, 1);
@@ -75,7 +73,41 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
   const [booked, setBooked] = useState(() => new Set());
 
-  /* dates this customer already has an order on (one order per date) */
+  /* location mode + per-meal locations */
+  const [locMode, setLocMode] = useState(() => {
+    if (!editing || !order?.locations) return "same";
+    const locs = order.locations;
+    const vals = ["breakfast", "lunch", "dinner"]
+      .map((k) => locs[k])
+      .filter(hasLocation)
+      .map((l) => `${l.lat},${l.lng}`);
+    const unique = new Set(vals);
+    return unique.size > 1 ? "different" : "same";
+  });
+
+  const [locations, setLocations] = useState(() => {
+    if (editing && order?.locations) {
+      return {
+        breakfast: order.locations.breakfast || null,
+        lunch: order.locations.lunch || null,
+        dinner: order.locations.dinner || null,
+      };
+    }
+    return emptyLocs();
+  });
+
+  /* seed from profile default when available */
+  useEffect(() => {
+    if (editing) return;
+    if (!hasLocation(delivery.location)) return;
+    setLocations((prev) => {
+      const hasAny = hasLocation(prev.breakfast) || hasLocation(prev.lunch) || hasLocation(prev.dinner);
+      if (hasAny) return prev;
+      const seed = { ...delivery.location };
+      return { breakfast: seed, lunch: seed, dinner: seed };
+    });
+  }, [delivery.location, editing]);
+
   useEffect(() => {
     if (editing) return undefined;
     let alive = true;
@@ -92,7 +124,7 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
           return d;
         });
       } catch {
-        /* the server still blocks duplicate dates */
+        /* server still blocks duplicates */
       }
     })();
     return () => {
@@ -103,6 +135,11 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   const dateTaken = !editing && booked.has(date);
 
   const open = (meal, d = date) => isMealOpen(d, meal, now);
+
+  const activeMeals = useMemo(
+    () => MEAL_KEYS.filter((k) => Number(counts[k] || 0) > 0),
+    [counts]
+  );
 
   const change = (meal, delta) => {
     if (!open(meal)) return toast.error(closedMessage(date, meal));
@@ -153,11 +190,23 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
       return toast.error("Not enough balance. Your balance must stay above ₹0. Please add a payment first.");
     }
 
+    /* require location for every active meal */
+    for (const meal of activeMeals) {
+      if (!hasLocation(locations[meal])) {
+        return toast.error(`Please set a delivery location for ${MEAL_LABEL[meal]}`);
+      }
+    }
+
     const body = {
       date,
       breakfastCount: counts.breakfast,
       lunchCount: counts.lunch,
       dinnerCount: counts.dinner,
+      locations: {
+        breakfast: counts.breakfast > 0 ? locations.breakfast : null,
+        lunch: counts.lunch > 0 ? locations.lunch : null,
+        dinner: counts.dinner > 0 ? locations.dinner : null,
+      },
     };
 
     try {
@@ -177,12 +226,12 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm sm:p-4">
       <div className="flex max-h-[calc(100dvh-1rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-2rem)]">
-        {/* ---------- header ---------- */}
+        {/* header */}
         <div className="flex flex-none items-center justify-between bg-gradient-to-r from-orange-500 to-orange-600 px-4 py-2.5 text-white">
           <div className="min-w-0">
             <h2 className="text-base font-bold leading-tight">{editing ? "Edit Order" : "Add New Order"}</h2>
             <p className="truncate text-[11px] text-orange-100">
-              {editing ? `Service ${order.serviceId}` : "Choose a date and your meals"}
+              {editing ? `Service ${order.serviceId}` : "Choose date, meals and delivery spots"}
             </p>
           </div>
           <button
@@ -194,8 +243,8 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
           </button>
         </div>
 
-        {/* ---------- body (only this part scrolls, and only on very small screens) ---------- */}
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 pb-2 pt-2.5">
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 pb-2 pt-2.5">
+          {/* date */}
           <div>
             <label htmlFor="order-date" className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-slate-500">
               Order Date
@@ -220,8 +269,14 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
             )}
           </div>
 
-          <DeliveryLocationCard delivery={delivery} showAlert={!editing} compact />
+          {/* pincode block only */}
+          {blocked && (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
+              {pincodeMessage(delivery.pincode)}
+            </p>
+          )}
 
+          {/* combos */}
           <div className="grid grid-cols-3 gap-1.5">
             {COMBOS.map((c) => (
               <button
@@ -235,6 +290,7 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
             ))}
           </div>
 
+          {/* meals */}
           <div className="space-y-1.5">
             {MEALS.map((m) => {
               const isOpen = open(m.key);
@@ -247,7 +303,9 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
                   } ${isOpen ? "" : "opacity-60"}`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className={`flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-gradient-to-br text-xl ${m.tile}`}>
+                    <span
+                      className={`flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-gradient-to-br text-xl ${m.tile}`}
+                    >
                       {m.icon}
                     </span>
                     <div className="min-w-0">
@@ -290,15 +348,36 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
             })}
           </div>
 
+          {/* per-meal / same location */}
+          <MealLocationPicker
+            mode={locMode}
+            onModeChange={(mode) => {
+              setLocMode(mode);
+              if (mode === "same" && hasLocation(locations.breakfast)) {
+                const seed = locations.breakfast;
+                setLocations({ breakfast: seed, lunch: seed, dinner: seed });
+              }
+            }}
+            locations={locations}
+            onChange={setLocations}
+            activeMeals={activeMeals}
+            defaultLocation={delivery.location}
+          />
+
+          {/* total */}
           <div className="flex items-center justify-between rounded-lg bg-orange-50 px-3 py-1.5">
             <div className="leading-tight">
               <p className="text-[11px] text-gray-500">
                 {totalMeals} {totalMeals === 1 ? "meal" : "meals"}
                 {fullDay && (
-                  <span className="ml-1 font-semibold text-emerald-600">· Full day price {formatINR(FULL_DAY_COMBO)}</span>
+                  <span className="ml-1 font-semibold text-emerald-600">
+                    · Full day price {formatINR(FULL_DAY_COMBO)}
+                  </span>
                 )}
                 {twoMeal && (
-                  <span className="ml-1 font-semibold text-emerald-600">· Two meal price {formatINR(TWO_MEAL_COMBO)}</span>
+                  <span className="ml-1 font-semibold text-emerald-600">
+                    · Two meal price {formatINR(TWO_MEAL_COMBO)}
+                  </span>
                 )}
               </p>
               <p className="text-sm font-semibold text-gray-700">Total Amount</p>
@@ -307,7 +386,7 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
           </div>
         </div>
 
-        {/* ---------- footer: always visible ---------- */}
+        {/* footer */}
         <div className="flex flex-none gap-2 border-t border-slate-100 bg-white px-3 py-2.5">
           <button
             onClick={onClose}
