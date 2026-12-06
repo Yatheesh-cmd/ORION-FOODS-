@@ -31,13 +31,32 @@ import { PRICE, FULL_DAY_PRICE, TWO_MEAL_PRICE, normalCost, formatINR } from "..
 const CHEF_LOGO =
   "https://png.pngtree.com/png-clipart/20240202/original/pngtree-chef-logo-for-culinary-png-image_14215663.png";
 
-/* Price of a day that has breakfast + lunch + dinner together (keep in sync with the backend). */
-const FULL_DAY_COMBO = 200;
+/* Day prices (keep in sync with the backend). */
+const FULL_DAY_COMBO = 200; // breakfast + lunch + dinner
+const TWO_MEAL_COMBO = 145; // any two different meals
 
-/* Every complete set of B + L + D costs FULL_DAY_COMBO, the remaining meals cost their normal price. */
-const dayCost = (b, l, d) => {
+/*
+  Every complete set of B + L + D costs FULL_DAY_COMBO.
+  Of what is left, every pair of two different meals costs TWO_MEAL_COMBO
+  (or their normal price, if that is cheaper). Anything else costs its normal price.
+*/
+const dayBreakdown = (b, l, d) => {
   const sets = Math.min(b, l, d);
-  return sets * FULL_DAY_COMBO + normalCost(b - sets, l - sets, d - sets);
+  const rest = { breakfast: b - sets, lunch: l - sets, dinner: d - sets };
+  let total = sets * FULL_DAY_COMBO;
+  let pairs = 0;
+
+  const kinds = Object.keys(rest).filter((k) => rest[k] > 0);
+  if (kinds.length === 2) {
+    const [m1, m2] = kinds;
+    pairs = Math.min(rest[m1], rest[m2]);
+    total += pairs * Math.min(TWO_MEAL_COMBO, PRICE[m1] + PRICE[m2]);
+    rest[m1] -= pairs;
+    rest[m2] -= pairs;
+  }
+
+  total += normalCost(rest.breakfast, rest.lunch, rest.dinner);
+  return { total, sets, pairs };
 };
 
 /* ------------------------------------------------------------------ */
@@ -355,9 +374,10 @@ function SampleOrderCard() {
     setCounts((c) => ({ ...c, [key]: Math.max(0, Math.min(9, c[key] + delta)) }));
 
   const items = SAMPLE_MEALS.reduce((sum, m) => sum + counts[m.key], 0);
-  // breakfast + lunch + dinner together on one day = full day price
-  const fullDay = Math.min(counts.breakfast, counts.lunch, counts.dinner) >= 1;
-  const payable = dayCost(counts.breakfast, counts.lunch, counts.dinner);
+  // breakfast + lunch + dinner together = full day price, any two different meals = two meal price
+  const { total: payable, sets, pairs } = dayBreakdown(counts.breakfast, counts.lunch, counts.dinner);
+  const fullDay = sets >= 1;
+  const twoMeal = pairs >= 1;
 
   return (
     <div className="relative mx-auto w-full max-w-md">
@@ -502,11 +522,23 @@ function SampleOrderCard() {
                 </span>
               </div>
             )}
+
+            {twoMeal && !fullDay && (
+              <div className="relative flex items-center justify-between gap-2 bg-gradient-to-r from-green-500 to-emerald-500 px-4 py-2.5 text-sm font-bold text-white sm:px-5">
+                <span className="flex min-w-0 items-center gap-2">
+                  <FaTag className="flex-none text-xs" />
+                  <span className="truncate">Two meal price</span>
+                </span>
+                <span className="flex-none rounded-full bg-white/20 px-3 py-0.5 tabular-nums">
+                  Any 2 · {formatINR(TWO_MEAL_COMBO)}
+                </span>
+              </div>
+            )}
           </div>
 
-          {!fullDay && (
+          {!fullDay && !twoMeal && (
             <p className="mt-2 text-center text-[11px] font-semibold text-slate-500">
-              Take breakfast, lunch and dinner together for {formatINR(FULL_DAY_COMBO)} a day
+              Any two meals {formatINR(TWO_MEAL_COMBO)}, or all three for {formatINR(FULL_DAY_COMBO)} a day
             </p>
           )}
 
