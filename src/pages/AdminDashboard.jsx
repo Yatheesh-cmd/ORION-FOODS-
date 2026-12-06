@@ -5,6 +5,7 @@ import API from "../services/api";
 import { buildReportHTML, downloadReportPDF, printReport, sumMeals, todayInput } from "../assets/utils/report";
 import { hasLocation, mapsLink } from "../assets/utils/delivery";
 import { LocationPanel } from "../components/DeliveryLocation";
+import { PRICE, normalCost } from "../assets/utils/pricing";
 
 const formatINR = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
@@ -31,6 +32,34 @@ const normalizeStatus = (s) => (s === "confirmed" || s === "rejected" ? s : "pen
 const errMsg = (err) => err?.response?.data?.message || err?.message || "Something went wrong";
 const includes = (query, ...fields) =>
   fields.some((f) => String(f ?? "").toLowerCase().includes(query));
+
+/* Day prices (keep in sync with the backend). */
+const FULL_DAY_COMBO = 200; // breakfast + lunch + dinner on one day
+const TWO_MEAL_COMBO = 150; // any two different meals on one day
+
+/*
+  Every complete set of B + L + D costs FULL_DAY_COMBO.
+  Of what is left, every pair of two different meals costs TWO_MEAL_COMBO
+  (or their normal price, if that is cheaper). Anything else costs its normal price.
+*/
+const dayBreakdown = (b, l, d) => {
+  const sets = Math.min(b, l, d);
+  const rest = { breakfast: b - sets, lunch: l - sets, dinner: d - sets };
+  let total = sets * FULL_DAY_COMBO;
+  let pairs = 0;
+
+  const kinds = Object.keys(rest).filter((k) => rest[k] > 0);
+  if (kinds.length === 2) {
+    const [m1, m2] = kinds;
+    pairs = Math.min(rest[m1], rest[m2]);
+    total += pairs * Math.min(TWO_MEAL_COMBO, PRICE[m1] + PRICE[m2]);
+    rest[m1] -= pairs;
+    rest[m2] -= pairs;
+  }
+
+  total += normalCost(rest.breakfast, rest.lunch, rest.dinner);
+  return { total, sets, pairs };
+};
 
 const MEALS = [
   { key: "breakfastCount", label: "Breakfast", emoji: "🌅", on: "bg-amber-100 text-amber-900", dot: "bg-amber-400", ring: "ring-amber-400", card: "bg-amber-50", short: "B" },
@@ -536,6 +565,44 @@ const formFromOrder = (o) => ({
   dinnerCount: Number(o?.dinnerCount || 0),
 });
 
+/** Live price of the day: shows which combo price is applied. */
+function PriceSummary({ form, previous = null }) {
+  const { total, sets, pairs } = dayBreakdown(form.breakfastCount, form.lunchCount, form.dinnerCount);
+  const meals = form.breakfastCount + form.lunchCount + form.dinnerCount;
+
+  let note = `Any 2 meals ${formatINR(TWO_MEAL_COMBO)} · all 3 meals ${formatINR(FULL_DAY_COMBO)}`;
+  let noteCls = "text-slate-500";
+  if (sets >= 1) {
+    note = `Full day price ${formatINR(FULL_DAY_COMBO)} applied`;
+    noteCls = "font-semibold text-emerald-700";
+  } else if (pairs >= 1) {
+    note = `Two meal price ${formatINR(TWO_MEAL_COMBO)} applied`;
+    noteCls = "font-semibold text-emerald-700";
+  }
+
+  const change = previous === null ? 0 : total - previous;
+
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-2xl bg-teal-50 px-4 py-3 ring-1 ring-teal-100">
+      <div className="min-w-0">
+        <p className="text-sm text-slate-500">
+          Total amount · {meals} {meals === 1 ? "meal" : "meals"}
+        </p>
+        <p className={`mt-0.5 text-sm ${noteCls}`}>{note}</p>
+      </div>
+      <div className="flex-none text-right">
+        <p className="text-3xl font-bold tabular-nums text-teal-900">{formatINR(total)}</p>
+        {previous !== null && change !== 0 && (
+          <p className={`text-sm font-medium tabular-nums ${change > 0 ? "text-emerald-700" : "text-red-600"}`}>
+            {change > 0 ? "+" : "−"}
+            {formatINR(Math.abs(change))} from {formatINR(previous)}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function MealCard({ meal, value, original, onChange, showWas = true }) {
   const changed = value !== original;
   return (
@@ -715,6 +782,11 @@ function EditOrderModal({ open, order, onClose, onSave }) {
             <span className="text-sm text-slate-400">{dirty ? "Date changed" : "No changes yet"}</span>
           )}
         </div>
+
+        <PriceSummary
+          form={form}
+          previous={dayBreakdown(initial.breakfastCount, initial.lunchCount, initial.dinnerCount).total}
+        />
       </form>
     </Modal>
   );
@@ -1096,9 +1168,7 @@ function AddOrderModal({ open, onClose, onSave, customers }) {
             />
           ))}
         </div>
-        <p className="text-right text-base text-slate-500">
-          Total meals: <span className="font-semibold text-slate-900">{total}</span>
-        </p>
+        <PriceSummary form={form} />
       </form>
     </Modal>
   );
