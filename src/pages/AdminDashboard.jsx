@@ -67,6 +67,9 @@ const ICONS = {
   receipt: (<><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z" /><path d="M9 8h6M9 12h6" /></>),
   users: (<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8" /></>),
   chart: (<><path d="M3 3v18h18" /><path d="M7 15v3M12 10v8M17 6v12" /></>),
+  chevronLeft: <path d="m15 18-6-6 6-6" />,
+  chevronRight: <path d="m9 18 6-6-6-6" />,
+  dashboard: (<><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>),
 };
 
 function Icon({ name, className = "h-4 w-4" }) {
@@ -1163,10 +1166,10 @@ function AddPaymentModal({ open, onClose, onSave, customers }) {
 const ENDPOINTS = { payments: "/payments", orders: "/orders", customers: "/customers" };
 
 const TABS = [
-  { id: "payments", label: "Payments", icon: "card", search: "Search by customer or ID" },
-  { id: "orders", label: "Orders", icon: "receipt", search: "Search by service, customer or date" },
-  { id: "customers", label: "Customers", icon: "users", search: "Search by name, email or phone" },
-  { id: "daily", label: "Total orders", icon: "chart", search: "Search by customer or service" },
+  { id: "payments", label: "Payments", short: "Payments", icon: "card", search: "Search by customer or ID" },
+  { id: "orders", label: "Orders", short: "Orders", icon: "receipt", search: "Search by service, customer or date" },
+  { id: "customers", label: "Customers", short: "Customers", icon: "users", search: "Search by name, email or phone" },
+  { id: "daily", label: "Total orders", short: "Daily", icon: "chart", search: "Search by customer or service" },
 ];
 
 const ADD_BUTTONS = {
@@ -1182,31 +1185,245 @@ const PAYMENT_FILTERS = [
   { id: "rejected", label: "Rejected" },
 ];
 
-/* One sidebar button: outlined "line" style, filled outline when active. */
-function NavButton({ tab, active, count, onClick, compact = false }) {
+const SIDEBAR_KEY = "adminSidebarCollapsed";
+
+/* ------------------------------------------------------------------ */
+/*  Desktop sidebar (collapsible, with pending badge + review card)    */
+/* ------------------------------------------------------------------ */
+
+function SideNavItem({ tab, active, count, pending, collapsed, onClick }) {
+  const showPending = tab.id === "payments" && pending > 0;
   return (
     <button
       type="button"
       role="tab"
       aria-selected={active}
+      aria-label={collapsed ? `${tab.label} (${count})` : undefined}
       onClick={onClick}
-      className={`group flex items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left text-base font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-        compact ? "flex-none whitespace-nowrap" : "w-full"
+      className={`group relative flex items-center rounded-xl text-base font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+        collapsed ? "h-11 w-11 justify-center self-center" : "w-full gap-3 px-3 py-2.5"
       } ${
         active
-          ? "border-teal-600 bg-teal-50 text-teal-800"
-          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+          ? "bg-teal-50 text-teal-800 shadow-sm ring-1 ring-teal-100"
+          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
       }`}
     >
-      <Icon name={tab.icon} className={`h-[18px] w-[18px] flex-none ${active ? "text-teal-700" : "text-slate-400 group-hover:text-slate-600"}`} />
-      <span className="flex-1">{tab.label}</span>
-      <span
-        className={`rounded-full px-2 py-0.5 text-sm tabular-nums ${
-          active ? "bg-teal-100 text-teal-800" : "bg-slate-100 text-slate-500"
-        }`}
-      >
-        {count}
-      </span>
+      {active && (
+        <span aria-hidden="true" className="absolute -left-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-teal-600" />
+      )}
+
+      <Icon
+        name={tab.icon}
+        className={`h-[18px] w-[18px] flex-none transition-colors ${active ? "text-teal-700" : "text-slate-400 group-hover:text-slate-600"}`}
+      />
+
+      {!collapsed && (
+        <>
+          <span className="flex-1 truncate text-left">{tab.label}</span>
+          {showPending && (
+            <span
+              title={`${pending} waiting for review`}
+              className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-800 ring-1 ring-amber-200"
+            >
+              {pending} new
+            </span>
+          )}
+          <span
+            className={`rounded-full px-2 py-0.5 text-sm tabular-nums ${
+              active ? "bg-teal-100 text-teal-800" : "bg-slate-100 text-slate-500"
+            }`}
+          >
+            {count}
+          </span>
+        </>
+      )}
+
+      {collapsed && showPending && (
+        <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white" />
+      )}
+
+      {collapsed && (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-sm font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+        >
+          {tab.label} · {count}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function Sidebar({ tabs, tab, counts, stats, collapsed, refreshing, onToggle, onSelect, onRefresh, onShowPending }) {
+  return (
+    <aside
+      className={`hidden flex-none border-r border-slate-200 bg-white transition-[width] duration-300 md:block ${
+        collapsed ? "w-[4.75rem]" : "w-64"
+      }`}
+    >
+      <div className="sticky top-16 flex h-[calc(100vh-4rem)] flex-col gap-4 p-3">
+        {/* brand */}
+        <div className={`flex items-center gap-3 ${collapsed ? "justify-center" : "px-1 pt-1"}`}>
+          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-teal-800 text-white shadow-sm">
+            <Icon name="dashboard" className="h-5 w-5" />
+          </span>
+          {!collapsed && (
+            <div className="min-w-0 leading-tight">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Admin</p>
+              <h2 className="truncate text-lg font-semibold text-slate-900">Dashboard</h2>
+            </div>
+          )}
+        </div>
+
+        {/* nav */}
+        <div className="flex flex-col gap-1.5">
+          {collapsed ? (
+            <div className="mx-auto h-px w-8 bg-slate-200" aria-hidden="true" />
+          ) : (
+            <p className="px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Menu</p>
+          )}
+          <nav role="tablist" aria-label="Dashboard sections" aria-orientation="vertical" className="flex flex-col gap-1.5">
+            {tabs.map((t) => (
+              <SideNavItem
+                key={t.id}
+                tab={t}
+                active={tab === t.id}
+                count={counts[t.id]}
+                pending={stats.pendingCount}
+                collapsed={collapsed}
+                onClick={() => onSelect(t.id)}
+              />
+            ))}
+          </nav>
+        </div>
+
+        {/* review card */}
+        {!collapsed && (
+          <button
+            type="button"
+            onClick={onShowPending}
+            className={`group mt-2 rounded-2xl p-3.5 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${
+              stats.pendingCount > 0
+                ? "bg-gradient-to-br from-amber-50 to-orange-50 ring-1 ring-amber-200 hover:shadow-md"
+                : "bg-gradient-to-br from-emerald-50 to-teal-50 ring-1 ring-emerald-200"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className={`text-sm font-medium ${stats.pendingCount > 0 ? "text-amber-800" : "text-emerald-800"}`}>
+                {stats.pendingCount > 0 ? "Waiting for review" : "All caught up"}
+              </p>
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                  stats.pendingCount > 0 ? "bg-amber-500 text-white" : "bg-emerald-500 text-white"
+                }`}
+              >
+                <Icon name={stats.pendingCount > 0 ? "alert" : "check"} className="h-3.5 w-3.5" />
+              </span>
+            </div>
+            <p className="mt-1.5 text-2xl font-semibold tabular-nums text-slate-900">
+              {stats.pendingCount > 0 ? stats.pendingCount : "0"}
+              <span className="ml-1 text-sm font-medium text-slate-500">{stats.pendingCount === 1 ? "payment" : "payments"}</span>
+            </p>
+            <p className="mt-0.5 text-sm text-slate-500">
+              {stats.pendingCount > 0 ? `${formatINR(stats.pendingAmount)} pending` : "No payments to review"}
+            </p>
+            {stats.pendingCount > 0 && (
+              <p className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-amber-800">
+                Review now
+                <Icon name="arrow" className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+              </p>
+            )}
+          </button>
+        )}
+
+        {/* footer */}
+        <div className={`mt-auto flex gap-2 border-t border-slate-100 pt-3 ${collapsed ? "flex-col items-center" : "items-center"}`}>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            aria-label="Refresh data"
+            title="Refresh data"
+            className={`flex items-center justify-center gap-2 rounded-xl border border-slate-200 text-base font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-60 ${
+              collapsed ? "h-11 w-11" : "flex-1 px-3.5 py-2.5"
+            }`}
+          >
+            <Icon name="refresh" className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            {!collapsed && (refreshing ? "Refreshing…" : "Refresh data")}
+          </button>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="flex h-11 w-11 flex-none items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
+            <Icon name={collapsed ? "chevronRight" : "chevronLeft"} className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Mobile: app-style bottom navigation + floating add button          */
+/* ------------------------------------------------------------------ */
+
+function BottomNav({ tabs, tab, pending, onSelect }) {
+  return (
+    <nav
+      role="tablist"
+      aria-label="Dashboard sections"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] backdrop-blur md:hidden"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <div className="mx-auto grid max-w-md grid-cols-4 gap-1 px-2 py-1.5">
+        {tabs.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-label={t.label}
+              onClick={() => onSelect(t.id)}
+              className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 active:scale-95"
+            >
+              <span
+                className={`relative flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 ${
+                  active ? "bg-teal-100 text-teal-800" : "text-slate-500"
+                }`}
+              >
+                <Icon name={t.icon} className="h-5 w-5" />
+                {t.id === "payments" && pending > 0 && (
+                  <span className="absolute right-1.5 top-0 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+                    {pending}
+                  </span>
+                )}
+              </span>
+              <span className={active ? "font-semibold text-teal-800" : "text-slate-500"}>{t.short}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+function AddFab({ label, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="fixed right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-teal-700 px-5 text-base font-semibold text-white shadow-lg shadow-teal-900/25 transition active:scale-95 hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 md:hidden"
+      style={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
+    >
+      <Icon name="plus" className="h-5 w-5" />
+      {label}
     </button>
   );
 }
@@ -1279,6 +1496,25 @@ export default function AdminDashboard() {
   const [query, setQuery] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [reportDate, setReportDate] = useState(todayInput());
+
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = () =>
+    setCollapsed((c) => {
+      const next = !c;
+      try {
+        localStorage.setItem(SIDEBAR_KEY, next ? "1" : "0");
+      } catch {
+        /* storage unavailable */
+      }
+      return next;
+    });
+  const refreshing = Object.values(loading).some(Boolean);
 
   const [ui, setUi] = useState({ kind: null, item: null, open: false });
   const [deleting, setDeleting] = useState(false);
@@ -1383,6 +1619,7 @@ export default function AdminDashboard() {
   const switchTab = (id) => {
     setTab(id);
     setQuery("");
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const showPending = () => {
     setTab("payments");
@@ -1710,45 +1947,21 @@ export default function AdminDashboard() {
   return (
     <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[90rem] flex-col md:flex-row">
       {/* ================= SIDEBAR (desktop) ================= */}
-      <aside className="hidden w-64 flex-none border-r border-slate-200 bg-white md:block">
-        <div className="sticky top-16 flex max-h-[calc(100vh-4rem)] flex-col gap-6 overflow-y-auto p-4">
-          <div>
-            <p className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Admin</p>
-            <h2 className="mt-0.5 px-1 text-xl font-semibold text-slate-900">Dashboard</h2>
-          </div>
-
-          <nav role="tablist" aria-label="Dashboard sections" aria-orientation="vertical" className="flex flex-col gap-2">
-            {TABS.map((t) => (
-              <NavButton key={t.id} tab={t} active={tab === t.id} count={counts[t.id]} onClick={() => switchTab(t.id)} />
-            ))}
-          </nav>
-
-          <button
-            type="button"
-            onClick={loadAll}
-            className="mt-auto flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2.5 text-base font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
-          >
-            <Icon name="refresh" />
-            Refresh data
-          </button>
-        </div>
-      </aside>
-
-      {/* ================= SECTION BAR (mobile) ================= */}
-      <div className="border-b border-slate-200 bg-white md:hidden">
-        <nav
-          role="tablist"
-          aria-label="Dashboard sections"
-          className="flex gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {TABS.map((t) => (
-            <NavButton key={t.id} tab={t} compact active={tab === t.id} count={counts[t.id]} onClick={() => switchTab(t.id)} />
-          ))}
-        </nav>
-      </div>
+      <Sidebar
+        tabs={TABS}
+        tab={tab}
+        counts={counts}
+        stats={stats}
+        collapsed={collapsed}
+        refreshing={refreshing}
+        onToggle={toggleSidebar}
+        onSelect={switchTab}
+        onRefresh={loadAll}
+        onShowPending={showPending}
+      />
 
       {/* ================= MAIN ================= */}
-      <main className="min-w-0 flex-1 space-y-6 p-4 sm:p-6">
+      <main className="min-w-0 flex-1 space-y-6 p-4 pb-28 sm:p-6 sm:pb-28 md:pb-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-3xl font-semibold text-slate-900">{activeTab.label}</h1>
@@ -1756,8 +1969,8 @@ export default function AdminDashboard() {
               Review payments, manage meal orders and keep an eye on customer balances.
             </p>
           </div>
-          <Button variant="secondary" onClick={loadAll} className="md:hidden">
-            <Icon name="refresh" />
+          <Button variant="secondary" onClick={loadAll} loading={refreshing} className="md:hidden">
+            {!refreshing && <Icon name="refresh" />}
             Refresh
           </Button>
         </header>
@@ -1773,10 +1986,12 @@ export default function AdminDashboard() {
           <div className="flex flex-wrap items-center justify-end gap-2">
             <SearchInput value={query} onChange={setQuery} placeholder={activeTab.search} />
             {addBtn && (
-              <Button onClick={() => openModal(addBtn.kind, null)}>
-                <Icon name="plus" />
-                {addBtn.label}
-              </Button>
+              <div className="hidden md:block">
+                <Button onClick={() => openModal(addBtn.kind, null)}>
+                  <Icon name="plus" />
+                  {addBtn.label}
+                </Button>
+              </div>
             )}
           </div>
 
@@ -1819,6 +2034,10 @@ export default function AdminDashboard() {
           </div>
         </section>
       </main>
+
+      {/* ================= MOBILE: bottom nav + add button ================= */}
+      <BottomNav tabs={TABS} tab={tab} pending={stats.pendingCount} onSelect={switchTab} />
+      {addBtn && <AddFab label={addBtn.label} onClick={() => openModal(addBtn.kind, null)} />}
 
       <PaymentReviewModal
         open={ui.open && ui.kind === "payment"}
