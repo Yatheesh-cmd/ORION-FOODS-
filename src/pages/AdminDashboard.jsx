@@ -67,6 +67,42 @@ const MEALS = [
   { key: "dinnerCount", label: "Dinner", emoji: "🌙", on: "bg-indigo-100 text-indigo-900", dot: "bg-indigo-400", ring: "ring-indigo-400", card: "bg-indigo-50", short: "D" },
 ];
 
+/* Meals as stored on an order's `locations` object (breakfast / lunch / dinner). */
+const LOC_MEALS = [
+  { key: "breakfast", count: "breakfastCount", label: "Breakfast", emoji: "🌅", chip: "bg-amber-100 text-amber-900" },
+  { key: "lunch", count: "lunchCount", label: "Lunch", emoji: "☀️", chip: "bg-sky-100 text-sky-900" },
+  { key: "dinner", count: "dinnerCount", label: "Dinner", emoji: "🌙", chip: "bg-indigo-100 text-indigo-900" },
+];
+
+const coordKey = (l) => `${Number(l.lat).toFixed(5)},${Number(l.lng).toFixed(5)}`;
+
+/*
+  Groups the meals of one order by delivery spot (same coordinates = same group).
+  Orders saved before per-meal locations existed fall back to the customer's default location.
+*/
+function mealLocationGroups(order, fallback) {
+  const groups = [];
+  const byKey = new Map();
+  LOC_MEALS.forEach((m) => {
+    const qty = Number(order?.[m.count] || 0);
+    if (qty <= 0) return;
+    let loc = order?.locations?.[m.key];
+    let isDefault = false;
+    if (!hasLocation(loc)) {
+      loc = hasLocation(fallback) ? fallback : null;
+      isDefault = Boolean(loc);
+    }
+    const key = loc ? coordKey(loc) : "none";
+    if (!byKey.has(key)) {
+      const g = { key, loc, isDefault, meals: [] };
+      byKey.set(key, g);
+      groups.push(g);
+    }
+    byKey.get(key).meals.push({ ...m, qty });
+  });
+  return groups;
+}
+
 const th = "px-4 py-3 text-left text-sm font-medium text-slate-500";
 const td = "px-4 py-3 text-base text-slate-700";
 const inputCls =
@@ -119,9 +155,9 @@ function Spinner({ className = "h-4 w-4" }) {
 }
 
 const VARIANTS = {
-  primary: "bg-teal-700 text-white hover:bg-teal-800 focus-visible:ring-teal-600",
+  primary: "bg-teal-700 text-white shadow-sm hover:bg-teal-800 focus-visible:ring-teal-600",
   secondary: "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 focus-visible:ring-slate-400",
-  danger: "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500",
+  danger: "bg-red-600 text-white shadow-sm hover:bg-red-700 focus-visible:ring-red-500",
   dangerSoft: "bg-white text-red-700 border border-red-200 hover:bg-red-50 focus-visible:ring-red-400",
 };
 const BTN_SIZES = { sm: "px-3 py-1.5 text-sm", md: "px-4 py-2 text-base" };
@@ -194,6 +230,29 @@ function MealChips({ order }) {
   );
 }
 
+/* Small button in tables: shows how many delivery spots an order has and opens the locations modal. */
+function DeliveryButton({ order, fallback, onClick }) {
+  const groups = mealLocationGroups(order, fallback);
+  const located = groups.filter((g) => g.loc).length;
+  if (located === 0) return <span className="text-sm text-slate-400">Not set</span>;
+  const multi = located > 1;
+  return (
+    <button
+      type="button"
+      onClick={() => onClick(order)}
+      title="View delivery locations"
+      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-medium ring-1 ring-inset transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+        multi
+          ? "bg-amber-50 text-amber-800 ring-amber-200 hover:bg-amber-100"
+          : "bg-teal-50 text-teal-800 ring-teal-200 hover:bg-teal-100"
+      }`}
+    >
+      <Icon name="pin" className="h-3.5 w-3.5" />
+      {multi ? `${located} locations` : "1 location"}
+    </button>
+  );
+}
+
 function Avatar({ name = "?" }) {
   const initials = String(name || "?")
     .split(" ")
@@ -210,7 +269,7 @@ function Avatar({ name = "?" }) {
 
 function TableShell({ children }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
       <table className="min-w-full divide-y divide-slate-200">{children}</table>
     </div>
   );
@@ -257,7 +316,7 @@ function SearchInput({ value, onChange, placeholder }) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-base text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+        className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-base text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
       />
     </label>
   );
@@ -268,8 +327,8 @@ function StatCard({ label, value, hint, onClick, highlight = false, tone = "bord
   return (
     <Tag
       onClick={onClick}
-      className={`rounded-xl p-4 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${
-        highlight ? "bg-teal-800 text-white hover:bg-teal-900" : tone
+      className={`rounded-xl p-4 text-left shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${
+        highlight ? "bg-gradient-to-br from-teal-700 to-teal-900 text-white hover:shadow-md" : `${tone} ${onClick ? "hover:shadow-md" : ""}`
       }`}
     >
       <p className={`text-base ${highlight ? "text-teal-100" : "text-slate-500"}`}>{label}</p>
@@ -455,6 +514,150 @@ function DatesModal({ open, dates, counts, selected, onSelect, onClose }) {
         ))}
       </ul>
     </Modal>
+  );
+}
+
+/* Shows where each meal of one order is delivered (several spots when they differ). */
+function OrderLocationsModal({ order, fallback, onClose }) {
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    if (!order) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    panelRef.current?.focus();
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [order]);
+
+  if (!order) return null;
+
+  const groups = mealLocationGroups(order, fallback);
+  const located = groups.filter((g) => g.loc).length;
+  const different = located > 1;
+  const customerName = order.customer?.name;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onClose}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Delivery locations"
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none sm:max-w-lg sm:rounded-3xl"
+      >
+        <header className="relative overflow-hidden bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 px-5 py-5 text-white">
+          <div className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10" />
+          <div className="relative flex items-start justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
+                <Icon name="pin" className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold leading-tight">Delivery locations</h2>
+                <p className="truncate text-base text-teal-100">
+                  {order.serviceId} · {formatDate(order.date)}
+                  {customerName ? ` · ${customerName}` : ""}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="rounded-xl p-1.5 text-teal-100 transition-colors hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <Icon name="x" className="h-5 w-5" />
+            </button>
+          </div>
+        </header>
+
+        <div className="space-y-3 overflow-y-auto px-5 py-5">
+          <p
+            className={`rounded-xl px-3.5 py-2.5 text-base font-medium ${
+              located === 0
+                ? "bg-slate-100 text-slate-600"
+                : different
+                ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                : "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+            }`}
+          >
+            {located === 0
+              ? "No delivery location saved for this order."
+              : different
+              ? `Meals go to ${located} different locations.`
+              : "All meals go to the same location."}
+          </p>
+
+          <ul className="space-y-3">
+            {groups.map((g, i) => {
+              const label = g.loc ? g.loc.address || g.loc.label || g.loc.landmark || "" : "";
+              return (
+                <li key={g.key} className="rounded-2xl border border-slate-200 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {g.meals.map((m) => (
+                        <span
+                          key={m.key}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-sm font-medium ${m.chip}`}
+                        >
+                          <span aria-hidden="true">{m.emoji}</span>
+                          {m.label} × {m.qty}
+                        </span>
+                      ))}
+                    </div>
+                    {different && g.loc && (
+                      <span className="flex-none rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-medium text-slate-600">
+                        Spot {i + 1}
+                      </span>
+                    )}
+                  </div>
+
+                  {g.loc ? (
+                    <div className="mt-3">
+                      {label && <p className="text-base font-medium text-slate-800">{label}</p>}
+                      <p className="mt-0.5 flex items-center gap-1.5 text-sm tabular-nums text-slate-500">
+                        <Icon name="pin" className="h-3.5 w-3.5 text-teal-600" />
+                        {Number(g.loc.lat).toFixed(5)}, {Number(g.loc.lng).toFixed(5)}
+                        {g.isDefault && <span className="text-slate-400">· customer's default location</span>}
+                      </p>
+                      <a
+                        href={mapsLink(g.loc.lat, g.loc.lng)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-3 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-3.5 py-2 text-base font-medium text-white shadow-sm transition-colors hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1"
+                      >
+                        Open in Maps
+                        <Icon name="external" className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-base text-slate-500">No location saved for these meals.</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        <footer className="flex justify-end border-t border-slate-200 bg-slate-50 px-5 py-3">
+          <Button variant="secondary" onClick={onClose}>Close</Button>
+        </footer>
+      </div>
+    </div>,
+    document.body
   );
 }
 
@@ -801,7 +1004,7 @@ function InfoTile({ label, value, tone = "bg-slate-50 text-slate-900", labelTone
   );
 }
 
-function CustomerDetailsModal({ open, customer, orders, payments, onClose, onSaveLocation }) {
+function CustomerDetailsModal({ open, customer, orders, payments, onClose, onSaveLocation, onViewLocations }) {
   const [section, setSection] = useState("orders");
 
   useEffect(() => {
@@ -943,6 +1146,7 @@ function CustomerDetailsModal({ open, customer, orders, payments, onClose, onSav
                       <th className={th}>Service</th>
                       <th className={th}>Date</th>
                       <th className={th}>Meals (B / L / D)</th>
+                      <th className={th}>Delivery</th>
                       <th className={`${th} text-right`}>Total</th>
                     </tr>
                   </thead>
@@ -952,6 +1156,9 @@ function CustomerDetailsModal({ open, customer, orders, payments, onClose, onSav
                         <td className={`${td} font-medium text-slate-900`}>{o.serviceId}</td>
                         <td className={`${td} whitespace-nowrap`}>{formatDate(o.date)}</td>
                         <td className={td}><MealChips order={o} /></td>
+                        <td className={td}>
+                          <DeliveryButton order={o} fallback={customer.location} onClick={onViewLocations} />
+                        </td>
                         <td className={`${td} text-right font-medium tabular-nums text-slate-900`}>{formatINR(o.totalCost)}</td>
                       </tr>
                     ))}
@@ -962,6 +1169,7 @@ function CustomerDetailsModal({ open, customer, orders, payments, onClose, onSav
                       <td className="px-4 py-3 text-base font-bold tabular-nums text-teal-900">
                         B {meals.breakfast} · L {meals.lunch} · D {meals.dinner}
                       </td>
+                      <td />
                       <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{formatINR(orderValue)}</td>
                     </tr>
                   </tfoot>
@@ -1274,7 +1482,7 @@ function SideNavItem({ tab, active, count, pending, collapsed, onClick }) {
         collapsed ? "h-11 w-11 justify-center self-center" : "w-full gap-3 px-3 py-2.5"
       } ${
         active
-          ? "bg-teal-50 text-teal-800 shadow-sm ring-1 ring-teal-100"
+          ? "bg-gradient-to-r from-teal-50 to-teal-50/40 text-teal-800 shadow-sm ring-1 ring-teal-100"
           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
       }`}
     >
@@ -1327,14 +1535,14 @@ function SideNavItem({ tab, active, count, pending, collapsed, onClick }) {
 function Sidebar({ tabs, tab, counts, stats, collapsed, refreshing, onToggle, onSelect, onRefresh, onShowPending }) {
   return (
     <aside
-      className={`hidden flex-none border-r border-slate-200 bg-white transition-[width] duration-300 md:block ${
+      className={`hidden flex-none border-r border-slate-200 bg-gradient-to-b from-white to-slate-50/70 transition-[width] duration-300 md:block ${
         collapsed ? "w-[4.75rem]" : "w-64"
       }`}
     >
       <div className="sticky top-16 flex h-[calc(100vh-4rem)] flex-col gap-4 p-3">
         {/* brand */}
         <div className={`flex items-center gap-3 ${collapsed ? "justify-center" : "px-1 pt-1"}`}>
-          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-teal-800 text-white shadow-sm">
+          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-teal-800 text-white shadow-md shadow-teal-900/20">
             <Icon name="dashboard" className="h-5 w-5" />
           </span>
           {!collapsed && (
@@ -1372,7 +1580,7 @@ function Sidebar({ tabs, tab, counts, stats, collapsed, refreshing, onToggle, on
           <button
             type="button"
             onClick={onShowPending}
-            className={`group mt-2 rounded-2xl p-3.5 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${
+            className={`group mt-2 rounded-2xl p-3.5 text-left shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${
               stats.pendingCount > 0
                 ? "bg-gradient-to-br from-amber-50 to-orange-50 ring-1 ring-amber-200 hover:shadow-md"
                 : "bg-gradient-to-br from-emerald-50 to-teal-50 ring-1 ring-emerald-200"
@@ -1414,7 +1622,7 @@ function Sidebar({ tabs, tab, counts, stats, collapsed, refreshing, onToggle, on
             disabled={refreshing}
             aria-label="Refresh data"
             title="Refresh data"
-            className={`flex items-center justify-center gap-2 rounded-xl border border-slate-200 text-base font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-60 ${
+            className={`flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-base font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-60 ${
               collapsed ? "h-11 w-11" : "flex-1 px-3.5 py-2.5"
             }`}
           >
@@ -1427,7 +1635,7 @@ function Sidebar({ tabs, tab, counts, stats, collapsed, refreshing, onToggle, on
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!collapsed}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="flex h-11 w-11 flex-none items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            className="flex h-11 w-11 flex-none items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
             <Icon name={collapsed ? "chevronRight" : "chevronLeft"} className="h-4 w-4" />
           </button>
@@ -1464,7 +1672,7 @@ function BottomNav({ tabs, tab, pending, onSelect }) {
             >
               <span
                 className={`relative flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 ${
-                  active ? "bg-teal-100 text-teal-800" : "text-slate-500"
+                  active ? "bg-teal-100 text-teal-800 shadow-sm" : "text-slate-500"
                 }`}
               >
                 <Icon name={t.icon} className="h-5 w-5" />
@@ -1489,7 +1697,7 @@ function AddFab({ label, onClick }) {
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="fixed right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-teal-700 px-5 text-base font-semibold text-white shadow-lg shadow-teal-900/25 transition active:scale-95 hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 md:hidden"
+      className="fixed right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-gradient-to-br from-teal-600 to-teal-800 px-5 text-base font-semibold text-white shadow-lg shadow-teal-900/25 transition active:scale-95 hover:from-teal-700 hover:to-teal-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 md:hidden"
       style={{ bottom: "calc(5rem + env(safe-area-inset-bottom))" }}
     >
       <Icon name="plus" className="h-5 w-5" />
@@ -1588,6 +1796,7 @@ export default function AdminDashboard() {
 
   const [ui, setUi] = useState({ kind: null, item: null, open: false });
   const [deleting, setDeleting] = useState(false);
+  const [locOrder, setLocOrder] = useState(null);
   const openModal = (kind, item) => setUi({ kind, item, open: true });
   const closeModal = () => setUi((s) => ({ ...s, open: false }));
 
@@ -1814,7 +2023,7 @@ export default function AdminDashboard() {
   );
 
   const ordersTable = loading.orders ? (
-    <TableSkeleton cols={6} />
+    <TableSkeleton cols={7} />
   ) : orders.length === 0 ? (
     <EmptyState
       title="No orders yet"
@@ -1831,40 +2040,35 @@ export default function AdminDashboard() {
           <th className={th}>Date</th>
           <th className={th}>Customer</th>
           <th className={th}>Meals (B / L / D)</th>
+          <th className={th}>Delivery</th>
           <th className={th}>Total</th>
           <th className={`${th} text-right`}>Actions</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-100">
-        {filteredOrders.map((o) => {
-          const loc = locationOf(o);
-          return (
-            <tr key={o._id} className="hover:bg-slate-50/70">
-              <td className={`${td} font-medium text-slate-900`}>{o.serviceId}</td>
-              <td className={`${td} whitespace-nowrap`}>{formatDate(o.date)}</td>
-              <td className={td}>
-                <p className="font-medium text-slate-900">{nameOf(o)}</p>
-                <p className="text-sm text-slate-500">{o.customerId}</p>
-              </td>
-              <td className={td}><MealChips order={o} /></td>
-              <td className={`${td} font-medium tabular-nums text-slate-900`}>{formatINR(o.totalCost)}</td>
-              <td className={`${td} text-right`}>
-                <div className="inline-flex gap-1">
-                  <IconButton
-                    icon="pin"
-                    label={loc ? "View delivery location" : "No location set"}
-                    disabled={!loc}
-                    onClick={() => loc && window.open(mapsLink(loc.lat, loc.lng), "_blank", "noopener")}
-                  />
-                  <IconButton icon="printer" label="Print order" onClick={() => runPrint(singleOrderReport(o), `Order ${o.serviceId}`)} />
-                  <IconButton icon="download" label="Download PDF" onClick={() => runPDF(singleOrderReport(o), `order-${o.serviceId}.pdf`)} />
-                  <IconButton icon="edit" label="Edit order" onClick={() => openModal("edit", o)} />
-                  <IconButton icon="trash" label="Delete order" tone="danger" onClick={() => openModal("delete", o)} />
-                </div>
-              </td>
-            </tr>
-          );
-        })}
+        {filteredOrders.map((o) => (
+          <tr key={o._id} className="hover:bg-slate-50/70">
+            <td className={`${td} font-medium text-slate-900`}>{o.serviceId}</td>
+            <td className={`${td} whitespace-nowrap`}>{formatDate(o.date)}</td>
+            <td className={td}>
+              <p className="font-medium text-slate-900">{nameOf(o)}</p>
+              <p className="text-sm text-slate-500">{o.customerId}</p>
+            </td>
+            <td className={td}><MealChips order={o} /></td>
+            <td className={td}>
+              <DeliveryButton order={o} fallback={locationOf(o)} onClick={setLocOrder} />
+            </td>
+            <td className={`${td} font-medium tabular-nums text-slate-900`}>{formatINR(o.totalCost)}</td>
+            <td className={`${td} text-right`}>
+              <div className="inline-flex gap-1">
+                <IconButton icon="printer" label="Print order" onClick={() => runPrint(singleOrderReport(o), `Order ${o.serviceId}`)} />
+                <IconButton icon="download" label="Download PDF" onClick={() => runPDF(singleOrderReport(o), `order-${o.serviceId}.pdf`)} />
+                <IconButton icon="edit" label="Edit order" onClick={() => openModal("edit", o)} />
+                <IconButton icon="trash" label="Delete order" tone="danger" onClick={() => openModal("delete", o)} />
+              </div>
+            </td>
+          </tr>
+        ))}
       </tbody>
     </TableShell>
   );
@@ -1921,7 +2125,7 @@ export default function AdminDashboard() {
 
   const dailyView = (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div>
           <label htmlFor="report-date" className="mb-1.5 block text-base font-medium text-slate-700">Select date</label>
           <input
@@ -1949,7 +2153,7 @@ export default function AdminDashboard() {
         <button
           type="button"
           onClick={() => openModal("dates", null)}
-          className="group flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-left transition-colors hover:border-teal-600 hover:bg-teal-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          className="group flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-left shadow-sm transition-colors hover:border-teal-600 hover:bg-teal-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
         >
           <span className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
@@ -1968,9 +2172,9 @@ export default function AdminDashboard() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard highlight label="Total orders" value={dayOrders.length} hint={`${formatINR(dayTotals.amount)} value`} />
-        <StatCard label="🌅 Breakfast" value={dayTotals.breakfast} tone="bg-amber-50" />
-        <StatCard label="☀️ Lunch" value={dayTotals.lunch} tone="bg-sky-50" />
-        <StatCard label="🌙 Dinner" value={dayTotals.dinner} tone="bg-indigo-50" />
+        <StatCard label="🌅 Breakfast" value={dayTotals.breakfast} tone="bg-amber-50 border border-amber-100" />
+        <StatCard label="☀️ Lunch" value={dayTotals.lunch} tone="bg-sky-50 border border-sky-100" />
+        <StatCard label="🌙 Dinner" value={dayTotals.dinner} tone="bg-indigo-50 border border-indigo-100" />
       </div>
 
       {loading.orders ? (
@@ -1984,6 +2188,7 @@ export default function AdminDashboard() {
               <th className={th}>Service</th>
               <th className={th}>Customer</th>
               <th className={th}>Meals (B / L / D)</th>
+              <th className={th}>Delivery</th>
               <th className={`${th} text-right`}>Total</th>
             </tr>
           </thead>
@@ -1996,6 +2201,9 @@ export default function AdminDashboard() {
                   <p className="text-sm text-slate-500">{o.customerId}</p>
                 </td>
                 <td className={td}><MealChips order={o} /></td>
+                <td className={td}>
+                  <DeliveryButton order={o} fallback={locationOf(o)} onClick={setLocOrder} />
+                </td>
                 <td className={`${td} text-right font-medium tabular-nums text-slate-900`}>{formatINR(o.totalCost)}</td>
               </tr>
             ))}
@@ -2006,6 +2214,7 @@ export default function AdminDashboard() {
               <td className="px-4 py-3 text-base font-bold tabular-nums text-teal-900">
                 B {dayTotals.breakfast} · L {dayTotals.lunch} · D {dayTotals.dinner}
               </td>
+              <td />
               <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{formatINR(dayTotals.amount)}</td>
             </tr>
           </tfoot>
@@ -2034,7 +2243,7 @@ export default function AdminDashboard() {
       <main className="min-w-0 flex-1 space-y-6 p-4 pb-28 sm:p-6 sm:pb-28 md:pb-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-semibold text-slate-900">{activeTab.label}</h1>
+            <h1 className="text-3xl font-semibold tracking-tight text-slate-900">{activeTab.label}</h1>
             <p className="mt-1 text-base text-slate-500">
               Review payments, manage meal orders and keep an eye on customer balances.
             </p>
@@ -2073,7 +2282,7 @@ export default function AdminDashboard() {
                   onClick={() => setPaymentFilter(f.id)}
                   aria-pressed={paymentFilter === f.id}
                   className={`rounded-full px-3 py-1 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                    paymentFilter === f.id ? "bg-teal-700 text-white" : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+                    paymentFilter === f.id ? "bg-teal-700 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
                   }`}
                 >
                   {f.label}
@@ -2122,6 +2331,7 @@ export default function AdminDashboard() {
         payments={payments}
         onClose={closeModal}
         onSaveLocation={saveCustomerLocation}
+        onViewLocations={setLocOrder}
       />
       <EditOrderModal
         open={ui.open && ui.kind === "edit"}
@@ -2155,6 +2365,11 @@ export default function AdminDashboard() {
         loading={deleting}
         onConfirm={confirmDelete}
         onClose={closeModal}
+      />
+      <OrderLocationsModal
+        order={locOrder}
+        fallback={locOrder ? locationOf(locOrder) : null}
+        onClose={() => setLocOrder(null)}
       />
     </div>
   );
