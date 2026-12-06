@@ -16,6 +16,15 @@ import {
   useNow,
 } from "../assets/utils/cutoff";
 
+/* Price of a day that has breakfast + lunch + dinner together (keep in sync with the backend). */
+const FULL_DAY_COMBO = 200;
+
+/* Every complete set of B + L + D costs FULL_DAY_COMBO, the remaining meals cost their normal price. */
+const dayCost = (b, l, d) => {
+  const sets = Math.min(b, l, d);
+  return sets * FULL_DAY_COMBO + normalCost(b - sets, l - sets, d - sets);
+};
+
 const MEALS = [
   { key: "breakfast", icon: "🍳", tile: "from-amber-100 to-orange-100", ring: "ring-orange-300" },
   { key: "lunch", icon: "🍛", tile: "from-green-100 to-emerald-100", ring: "ring-emerald-300" },
@@ -105,7 +114,8 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   };
 
   const totalMeals = counts.breakfast + counts.lunch + counts.dinner;
-  const totalAmount = normalCost(counts.breakfast, counts.lunch, counts.dinner);
+  const totalAmount = dayCost(counts.breakfast, counts.lunch, counts.dinner);
+  const fullDay = Math.min(counts.breakfast, counts.lunch, counts.dinner) >= 1;
   const extra = totalAmount - (editing ? Number(order.totalCost || 0) : 0);
 
   const handleSubmit = async () => {
@@ -263,7 +273,10 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
           <div className="flex items-center justify-between rounded-lg bg-orange-50 px-3 py-1.5">
             <div className="leading-tight">
               <p className="text-[11px] text-gray-500">
-                {totalMeals} {totalMeals === 1 ? "meal" : "meals"} · Normal order, no combo offer
+                {totalMeals} {totalMeals === 1 ? "meal" : "meals"}
+                {fullDay && (
+                  <span className="ml-1 font-semibold text-emerald-600">· Full day price {formatINR(FULL_DAY_COMBO)}</span>
+                )}
               </p>
               <p className="text-sm font-semibold text-gray-700">Total Amount</p>
             </div>
