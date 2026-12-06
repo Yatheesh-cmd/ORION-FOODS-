@@ -30,7 +30,7 @@ const STEPS = [
 
 const APPS = [
   { id: "gpay", name: "Google Pay", sub: "Pay instantly with GPay", badge: "G", tone: "bg-blue-50 text-blue-600", pkg: "com.google.android.apps.nbu.paisa.user", ios: "gpay://upi/pay" },
-  { id: "phonepe", name: "PhonePe", sub: "Pay with PhonePe", badge: "പേ", tone: "bg-violet-100 text-violet-700", pkg: "com.phonepe.app", ios: "phonepe://pay" },
+  { id: "phonepe", name: "PhonePe", sub: "Pay with PhonePe", badge: "Pe", tone: "bg-violet-100 text-violet-700", pkg: "com.phonepe.app", ios: "phonepe://pay" },
   { id: "paytm", name: "Paytm", sub: "Pay with Paytm", badge: "P", tone: "bg-sky-100 text-sky-700", pkg: "net.one97.paytm", ios: "paytmmp://pay" },
   { id: "other", name: "Other UPI apps", sub: "BHIM, Canara ai1, CRED & more", badge: "UPI", tone: "bg-slate-100 text-slate-600", pkg: null, ios: "upi://pay" },
 ];
