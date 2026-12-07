@@ -14,6 +14,7 @@ import OrderForm from "../components/OrderForm";
 import OrderTable from "../components/OrderTable";
 import AutoOrderModal from "../components/AutoOrderModal";
 import { MIN_BALANCE, formatINR } from "../assets/utils/pricing";
+import { hasLocation } from "../assets/utils/delivery";
 
 export default function Services() {
   const [customer, setCustomer] = useState(null);
@@ -57,6 +58,9 @@ export default function Services() {
 
   const balance = Number(customer.currentBalance || 0);
   const lowBalance = balance < MIN_BALANCE;
+
+  /* saved profile location: shown for old orders that have no per-meal location */
+  const profileLocation = hasLocation(customer.location) ? customer.location : null;
 
   const stats = [
     {
@@ -168,7 +172,7 @@ export default function Services() {
           </div>
         )}
 
-        <OrderTable orders={orders} onEdit={setEditing} />
+        <OrderTable orders={orders} onEdit={setEditing} fallbackLocation={profileLocation} />
       </div>
 
       {showForm && (
@@ -176,7 +180,13 @@ export default function Services() {
       )}
 
       {editing && (
-        <OrderForm customer={customer} order={editing} onClose={() => setEditing(null)} onSuccess={refresh} />
+        <OrderForm
+          key={editing._id}
+          customer={customer}
+          order={editing}
+          onClose={() => setEditing(null)}
+          onSuccess={refresh}
+        />
       )}
 
       <AutoOrderModal
