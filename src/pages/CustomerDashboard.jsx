@@ -81,7 +81,7 @@ function OrderDetailsModal({ order, fallback, onClose }) {
         <header className="relative flex-none overflow-hidden bg-gradient-to-br from-orange-500 to-orange-600 px-5 py-5 text-white">
           <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/15" />
           <div className="relative flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-white/20 text-lg ring-1 ring-white/30">
                 <FaFileInvoice />
               </span>
@@ -105,7 +105,7 @@ function OrderDetailsModal({ order, fallback, onClose }) {
           </p>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
           {/* meals */}
           <section>
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Meals</h3>
@@ -113,7 +113,7 @@ function OrderDetailsModal({ order, fallback, onClose }) {
               {rows.map(({ key, count, label, Icon, tone }) => {
                 const qty = Number(order[count]);
                 return (
-                  <li key={key} className="flex items-center gap-3 px-4 py-3">
+                  <li key={key} className="flex items-center gap-2.5 px-3 py-3 sm:gap-3 sm:px-4">
                     <span className={`flex h-9 w-9 flex-none items-center justify-center rounded-lg ${tone}`}>
                       <Icon />
                     </span>
@@ -121,10 +121,10 @@ function OrderDetailsModal({ order, fallback, onClose }) {
                       <p className="text-sm font-semibold text-slate-900">{label}</p>
                       <p className="text-xs text-slate-500">{formatINR(PRICE[key])} each</p>
                     </div>
-                    <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-bold tabular-nums text-slate-700">
+                    <span className="flex-none rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-bold tabular-nums text-slate-700">
                       × {qty}
                     </span>
-                    <span className="w-16 text-right text-sm font-semibold tabular-nums text-slate-800">
+                    <span className="w-16 flex-none text-right text-sm font-semibold tabular-nums text-slate-800">
                       {formatINR(PRICE[key] * qty)}
                     </span>
                   </li>
@@ -176,25 +176,48 @@ function OrderDetailsModal({ order, fallback, onClose }) {
   );
 }
 
-/* ---------- recent orders table ---------- */
+/* B / L / D count chips, shared by the table and the mobile cards */
+function MealChips({ order }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+      <span className="rounded-md bg-amber-100 px-2 py-1 text-amber-800">B {order.breakfastCount || 0}</span>
+      <span className="rounded-md bg-emerald-100 px-2 py-1 text-emerald-800">L {order.lunchCount || 0}</span>
+      <span className="rounded-md bg-indigo-100 px-2 py-1 text-indigo-800">D {order.dinnerCount || 0}</span>
+    </div>
+  );
+}
+
+function ViewButton({ onClick, className = "" }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700 transition hover:bg-orange-100 active:scale-95 ${className}`}
+    >
+      <FaEye /> View
+    </button>
+  );
+}
+
+/* ---------- recent orders: cards on mobile, table from sm up ---------- */
 function RecentOrders({ orders, loading, onView }) {
   const th = "px-4 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500";
   const td = "px-4 py-3.5 text-sm text-slate-700";
 
   return (
     <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-      <header className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-4 sm:px-6">
+      <header className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-4 sm:px-6">
         <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
           <FaHistory className="text-orange-500" />
           Recent orders
         </h2>
-        <Link to="/services" className="text-sm font-semibold text-orange-600 hover:underline">
+        <Link to="/services" className="flex-none text-sm font-semibold text-orange-600 hover:underline">
           View all
         </Link>
       </header>
 
       {loading ? (
-        <div className="space-y-3 p-5 sm:p-6">
+        <div className="space-y-3 p-4 sm:p-6">
           {[0, 1, 2].map((i) => (
             <div key={i} className="h-14 animate-pulse rounded-xl bg-slate-100" />
           ))}
@@ -214,46 +237,63 @@ function RecentOrders({ orders, loading, onView }) {
           </Link>
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-100">
-            <thead className="bg-white">
-              <tr>
-                <th className={th}>Service</th>
-                <th className={th}>Date</th>
-                <th className={th}>Meals</th>
-                <th className={`${th} text-right`}>Total</th>
-                <th className={`${th} text-center`}>Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {orders.map((o) => (
-                <tr key={o._id} className="transition hover:bg-orange-50/40">
-                  <td className={`${td} whitespace-nowrap font-semibold text-slate-900`}>{o.serviceId}</td>
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(o.date)}</td>
-                  <td className={td}>
-                    <div className="flex items-center gap-1.5 text-xs font-bold">
-                      <span className="rounded-md bg-amber-100 px-2 py-1 text-amber-800">B {o.breakfastCount || 0}</span>
-                      <span className="rounded-md bg-emerald-100 px-2 py-1 text-emerald-800">L {o.lunchCount || 0}</span>
-                      <span className="rounded-md bg-indigo-100 px-2 py-1 text-indigo-800">D {o.dinnerCount || 0}</span>
-                    </div>
-                  </td>
-                  <td className={`${td} whitespace-nowrap text-right font-extrabold tabular-nums text-slate-900`}>
+        <>
+          {/* MOBILE: one card per order */}
+          <ul className="divide-y divide-slate-100 sm:hidden">
+            {orders.map((o) => (
+              <li key={o._id} className="space-y-3 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900">{o.serviceId}</p>
+                    <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-slate-500">
+                      <FaRegCalendarAlt className="text-orange-400" />
+                      {formatDate(o.date)}
+                    </p>
+                  </div>
+                  <p className="flex-none text-lg font-extrabold tabular-nums text-slate-900">
                     {formatINR(o.totalCost)}
-                  </td>
-                  <td className={`${td} text-center`}>
-                    <button
-                      type="button"
-                      onClick={() => onView(o)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700 transition hover:bg-orange-100 active:scale-95"
-                    >
-                      <FaEye /> View
-                    </button>
-                  </td>
+                  </p>
+                </div>
+
+                <MealChips order={o} />
+
+                <ViewButton onClick={() => onView(o)} className="w-full py-2" />
+              </li>
+            ))}
+          </ul>
+
+          {/* TABLET / DESKTOP: table */}
+          <div className="hidden overflow-x-auto sm:block">
+            <table className="min-w-full divide-y divide-slate-100">
+              <thead className="bg-white">
+                <tr>
+                  <th className={th}>Service</th>
+                  <th className={th}>Date</th>
+                  <th className={th}>Meals</th>
+                  <th className={`${th} text-right`}>Total</th>
+                  <th className={`${th} text-center`}>Details</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {orders.map((o) => (
+                  <tr key={o._id} className="transition hover:bg-orange-50/40">
+                    <td className={`${td} whitespace-nowrap font-semibold text-slate-900`}>{o.serviceId}</td>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(o.date)}</td>
+                    <td className={td}>
+                      <MealChips order={o} />
+                    </td>
+                    <td className={`${td} whitespace-nowrap text-right font-extrabold tabular-nums text-slate-900`}>
+                      {formatINR(o.totalCost)}
+                    </td>
+                    <td className={`${td} text-center`}>
+                      <ViewButton onClick={() => onView(o)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );
@@ -292,18 +332,18 @@ export default function CustomerDashboard() {
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-slate-50">
-      <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:space-y-8 sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-5xl space-y-5 px-3 py-5 sm:space-y-8 sm:px-6 sm:py-10">
         <Link
           to="/services"
-          className="group relative flex items-center gap-5 overflow-hidden rounded-3xl bg-gradient-to-br from-orange-500 to-orange-600 p-6 shadow-xl shadow-orange-500/25 transition hover:-translate-y-0.5 hover:shadow-2xl sm:p-8"
+          className="group relative flex items-center gap-4 overflow-hidden rounded-3xl bg-gradient-to-br from-orange-500 to-orange-600 p-5 shadow-xl shadow-orange-500/25 transition hover:-translate-y-0.5 hover:shadow-2xl sm:gap-5 sm:p-8"
         >
           <span className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/15" />
           <span className="pointer-events-none absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-white/10" />
-          <span className="relative flex h-16 w-16 flex-none items-center justify-center rounded-2xl bg-white text-3xl text-orange-600 shadow-lg">
+          <span className="relative flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-white text-2xl text-orange-600 shadow-lg sm:h-16 sm:w-16 sm:text-3xl">
             <FaUtensils />
           </span>
           <div className="relative min-w-0 flex-1">
-            <h1 className="text-2xl font-extrabold text-white sm:text-3xl">Orders / Services</h1>
+            <h1 className="text-xl font-extrabold text-white sm:text-3xl">Orders / Services</h1>
             <p className="mt-1 text-sm font-medium text-orange-50 sm:text-base">
               Place meal orders, edit them in time and set your 10-day auto order.
             </p>
