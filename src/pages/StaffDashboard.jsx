@@ -31,6 +31,7 @@ import {
 } from "../assets/utils/report";
 import { hasLocation, mapsLink } from "../assets/utils/delivery";
 import { OrderLocations, groupsText } from "../components/OrderLocations";
+import { OrderExtras, ExtrasSummary, extrasText } from "../components/Extras";
 
 /* ---------- report helpers ---------- */
 const buildCols = (showDate) => [
@@ -42,6 +43,7 @@ const buildCols = (showDate) => [
   { label: "Breakfast", num: true, get: (o) => o.breakfastCount || 0 },
   { label: "Lunch", num: true, get: (o) => o.lunchCount || 0 },
   { label: "Dinner", num: true, get: (o) => o.dinnerCount || 0 },
+  { label: "Extras", get: (o) => extrasText(o) || "—" },
 ];
 
 const buildTotals = (showDate, s) => [
@@ -50,6 +52,7 @@ const buildTotals = (showDate, s) => [
   s.breakfast,
   s.lunch,
   s.dinner,
+  "",
 ];
 
 const makeReport = ({ title, subtitle, rows, showDate }) =>
@@ -175,6 +178,7 @@ function OrdersTable({ rows, showDate }) {
             <th className={`${th} text-right`}>Breakfast</th>
             <th className={`${th} text-right`}>Lunch</th>
             <th className={`${th} text-right`}>Dinner</th>
+            <th className={th}>Special extras</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -199,6 +203,9 @@ function OrdersTable({ rows, showDate }) {
               <td className={`${td} text-right tabular-nums`}>{o.breakfastCount || 0}</td>
               <td className={`${td} text-right tabular-nums`}>{o.lunchCount || 0}</td>
               <td className={`${td} text-right tabular-nums`}>{o.dinnerCount || 0}</td>
+              <td className={`${td} min-w-[10rem]`}>
+                <OrderExtras order={o} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -210,6 +217,7 @@ function OrdersTable({ rows, showDate }) {
             <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.breakfast}</td>
             <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.lunch}</td>
             <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.dinner}</td>
+            <td className="px-4 py-3" />
           </tr>
         </tfoot>
       </table>
@@ -221,6 +229,7 @@ function OrdersTable({ rows, showDate }) {
 function OrderCard({ o, showDate }) {
   const phone = o.customer?.phone;
   const address = o.customer?.address;
+  const hasExtras = (o.extras || []).length > 0;
 
   return (
     <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -265,6 +274,13 @@ function OrderCard({ o, showDate }) {
           );
         })}
       </div>
+
+      {hasExtras && (
+        <div className="mx-3.5 mt-3 rounded-xl border border-orange-200 bg-orange-50/60 px-3 py-2">
+          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-orange-700">Special extras</p>
+          <OrderExtras order={o} empty={null} />
+        </div>
+      )}
 
       <div className="mt-3 border-t border-slate-100 bg-slate-50/70 px-3.5 py-3">
         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
@@ -835,6 +851,9 @@ export default function StaffDashboard() {
               <Stat label="Lunch" value={totals.lunch} Icon={FaSun} tone="bg-sky-50 text-slate-900" iconTone="bg-sky-100 text-sky-700" />
               <Stat label="Dinner" value={totals.dinner} Icon={FaMoon} tone="bg-indigo-50 text-slate-900" iconTone="bg-indigo-100 text-indigo-700" />
             </section>
+
+            {/* extra items to prepare today */}
+            <ExtrasSummary orders={dayOrders} />
 
             {loading ? (
               <div className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-500">
