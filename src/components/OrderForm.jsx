@@ -3,6 +3,7 @@ import { toast } from "react-toastify";
 import API from "../services/api";
 import { PRICE, formatINR, normalCost } from "../assets/utils/pricing";
 import { pincodeMessage, hasLocation } from "../assets/utils/delivery";
+import { useBackClose } from "../assets/utils/backClose";
 import { useCustomerDelivery } from "../components/DeliveryLocation";
 import MealLocationPicker from "../components/MealLocationPicker";
 import {
@@ -68,6 +69,19 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
     ? { breakfast: order.breakfastCount, lunch: order.lunchCount, dinner: order.dinnerCount }
     : { breakfast: 0, lunch: 0, dinner: 0 };
 
+  /* phone / browser BACK closes this form instead of leaving the page
+     (when the map is open on top, back closes only the map) */
+  useBackClose(true, onClose);
+
+  /* keep the page behind the form from scrolling */
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
   const [date, setDate] = useState(editing ? dateKey(order.date) : defaultDate());
   const [counts, setCounts] = useState(original);
   const [loading, setLoading] = useState(false);
@@ -96,7 +110,7 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
     return emptyLocs();
   });
 
-  /* seed from profile default when available */
+  /* seed from the profile location when nothing is chosen yet */
   useEffect(() => {
     if (editing) return;
     if (!hasLocation(delivery.location)) return;
@@ -169,6 +183,24 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
     });
   };
 
+  /* The final location of each ordered meal:
+     "same"      -> the one shared pin goes to every ordered meal
+     "different" -> every ordered meal uses its own pin */
+  const resolveLocations = () => {
+    const out = emptyLocs();
+    if (locMode === "same") {
+      const base = activeMeals.map((m) => locations[m]).find(hasLocation) || null;
+      activeMeals.forEach((m) => {
+        out[m] = base;
+      });
+    } else {
+      activeMeals.forEach((m) => {
+        out[m] = hasLocation(locations[m]) ? locations[m] : null;
+      });
+    }
+    return out;
+  };
+
   const totalMeals = counts.breakfast + counts.lunch + counts.dinner;
   const { total: totalAmount, sets, pairs } = dayBreakdown(counts.breakfast, counts.lunch, counts.dinner);
   const fullDay = sets >= 1;
@@ -190,9 +222,10 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
       return toast.error("Not enough balance. Your balance must stay above ₹0. Please add a payment first.");
     }
 
-    /* require location for every active meal */
+    /* every ordered meal needs a delivery location */
+    const finalLocations = resolveLocations();
     for (const meal of activeMeals) {
-      if (!hasLocation(locations[meal])) {
+      if (!hasLocation(finalLocations[meal])) {
         return toast.error(`Please set a delivery location for ${MEAL_LABEL[meal]}`);
       }
     }
@@ -202,11 +235,7 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
       breakfastCount: counts.breakfast,
       lunchCount: counts.lunch,
       dinnerCount: counts.dinner,
-      locations: {
-        breakfast: counts.breakfast > 0 ? locations.breakfast : null,
-        lunch: counts.lunch > 0 ? locations.lunch : null,
-        dinner: counts.dinner > 0 ? locations.dinner : null,
-      },
+      locations: finalLocations,
     };
 
     try {
@@ -351,13 +380,7 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
           {/* per-meal / same location */}
           <MealLocationPicker
             mode={locMode}
-            onModeChange={(mode) => {
-              setLocMode(mode);
-              if (mode === "same" && hasLocation(locations.breakfast)) {
-                const seed = locations.breakfast;
-                setLocations({ breakfast: seed, lunch: seed, dinner: seed });
-              }
-            }}
+            onModeChange={setLocMode}
             locations={locations}
             onChange={setLocations}
             activeMeals={activeMeals}
