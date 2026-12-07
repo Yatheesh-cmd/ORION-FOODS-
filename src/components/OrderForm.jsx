@@ -6,6 +6,7 @@ import { pincodeMessage, hasLocation } from "../assets/utils/delivery";
 import { useBackClose } from "../assets/utils/backClose";
 import { useCustomerDelivery } from "../components/DeliveryLocation";
 import MealLocationPicker from "../components/MealLocationPicker";
+import { ExtraPicker, useExtraItems, buildExtras, snapshotsOf, qtyOf } from "../components/Extras";
 import {
   MEAL_KEYS,
   MEAL_LABEL,
@@ -87,6 +88,11 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
   const [booked, setBooked] = useState(() => new Set());
 
+  /* special extras (boiled egg, fish curry ...) */
+  const { items: extraItems, loading: extrasLoading } = useExtraItems(true);
+  const [extraQty, setExtraQty] = useState(() => qtyOf(order));
+  const extraSnaps = useMemo(() => snapshotsOf(order), [order]);
+
   /* location mode + per-meal locations */
   const [locMode, setLocMode] = useState(() => {
     if (!editing || !order?.locations) return "same";
@@ -134,7 +140,10 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
         setDate((current) => {
           let d = current;
           for (let i = 0; i < 60 && set.has(d); i += 1) d = addDays(d, 1);
-          if (d !== current) setCounts({ breakfast: 0, lunch: 0, dinner: 0 });
+          if (d !== current) {
+            setCounts({ breakfast: 0, lunch: 0, dinner: 0 });
+            setExtraQty({});
+          }
           return d;
         });
       } catch {
@@ -158,6 +167,12 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   const change = (meal, delta) => {
     if (!open(meal)) return toast.error(closedMessage(date, meal));
     setCounts((c) => ({ ...c, [meal]: Math.max(0, Math.min(20, c[meal] + delta)) }));
+  };
+
+  const changeExtra = (key, delta) => {
+    const meal = key.split(":")[0];
+    if (!open(meal)) return toast.error(closedMessage(date, meal));
+    setExtraQty((q) => ({ ...q, [key]: Math.max(0, Math.min(20, (q[key] || 0) + delta)) }));
   };
 
   const pickCombo = (meals) => {
@@ -202,7 +217,14 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   };
 
   const totalMeals = counts.breakfast + counts.lunch + counts.dinner;
-  const { total: totalAmount, sets, pairs } = dayBreakdown(counts.breakfast, counts.lunch, counts.dinner);
+  const { total: dayAmount, sets, pairs } = dayBreakdown(counts.breakfast, counts.lunch, counts.dinner);
+  const { lines: extraLines, cost: extrasCost } = buildExtras({
+    items: extraItems,
+    snaps: extraSnaps,
+    qty: extraQty,
+    activeMeals,
+  });
+  const totalAmount = dayAmount + extrasCost;
   const fullDay = sets >= 1;
   const twoMeal = pairs >= 1;
   const extra = totalAmount - (editing ? Number(order.totalCost || 0) : 0);
@@ -236,6 +258,7 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
       lunchCount: counts.lunch,
       dinnerCount: counts.dinner,
       locations: finalLocations,
+      extras: extraLines,
     };
 
     try {
@@ -377,6 +400,17 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
             })}
           </div>
 
+          {/* special extras for the meals that are ordered */}
+          <ExtraPicker
+            items={extraItems}
+            loading={extrasLoading}
+            snaps={extraSnaps}
+            qty={extraQty}
+            activeMeals={activeMeals}
+            isOpen={open}
+            onChange={changeExtra}
+          />
+
           {/* per-meal / same location */}
           <MealLocationPicker
             mode={locMode}
@@ -401,6 +435,9 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
                   <span className="ml-1 font-semibold text-emerald-600">
                     · Two meal price {formatINR(TWO_MEAL_COMBO)}
                   </span>
+                )}
+                {extrasCost > 0 && (
+                  <span className="ml-1 font-semibold text-orange-600">· Extras {formatINR(extrasCost)}</span>
                 )}
               </p>
               <p className="text-sm font-semibold text-gray-700">Total Amount</p>
