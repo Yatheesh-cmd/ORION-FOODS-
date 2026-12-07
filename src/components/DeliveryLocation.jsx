@@ -10,9 +10,10 @@ import {
   FaExternalLinkAlt,
   FaExclamationTriangle,
   FaCheck,
-  FaTimes,
+  FaArrowLeft,
 } from "react-icons/fa";
 import API from "../services/api";
+import { useBackClose } from "../assets/utils/backClose";
 import {
   LOW_ACCURACY_METERS,
   KITCHEN_LOCATION,
@@ -257,7 +258,9 @@ export function useCustomerDelivery(active = true) {
   };
 }
 
-function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClose, onConfirm }) {
+/* Full-screen (mobile) / centred (desktop) map to pick one location.
+   The phone/browser BACK button and the back arrow both close only this map. */
+export function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClose, onConfirm }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
@@ -269,6 +272,18 @@ function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClose, onC
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pickAddress, setPickAddress] = useState("");
+
+  /* back button closes only the map */
+  useBackClose(true, onClose);
+
+  /* keep the page behind the map from scrolling */
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
 
   const place = useCallback((lat, lng, fromGps, acc) => {
     const map = mapRef.current;
@@ -347,7 +362,7 @@ function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClose, onC
     }).addTo(map);
     mapRef.current = map;
 
-    /* delivery area circle – now 3 km */
+    /* delivery area circle */
     L.circle(DEFAULT_CENTER, {
       radius: MAX_DELIVERY_KM * 1000,
       color: "#f97316",
@@ -372,8 +387,16 @@ function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClose, onC
 
     const t = setTimeout(() => map.invalidateSize(), 150);
 
+    /* re-measure the map whenever its box changes (rotate, keyboard, resize) */
+    let ro = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => map.invalidateSize());
+      ro.observe(elRef.current);
+    }
+
     return () => {
       clearTimeout(t);
+      if (ro) ro.disconnect();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -448,31 +471,29 @@ function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClose, onC
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
-      <div className="flex max-h-[96dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <div>
-            <h3 className="text-base font-extrabold text-slate-900">Choose delivery location</h3>
-            <p className="text-xs text-slate-500">
-              Tap the map or drag the red pin. We deliver within {MAX_DELIVERY_KM} km of our kitchen (orange circle).
-            </p>
-          </div>
+      <div className="flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:rounded-2xl">
+        {/* header with back arrow */}
+        <div className="flex flex-none items-center gap-3 border-b border-slate-200 px-3 py-3">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            aria-label="Close map"
-            className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 disabled:opacity-50"
+            aria-label="Back"
+            className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-slate-100 text-slate-700 transition hover:bg-slate-200 disabled:opacity-50"
           >
-            <FaTimes />
+            <FaArrowLeft />
           </button>
+          <div className="min-w-0">
+            <h3 className="text-base font-extrabold leading-tight text-slate-900">Choose delivery location</h3>
+            <p className="text-xs text-slate-500">
+              Tap the map or drag the red pin. We deliver within {MAX_DELIVERY_KM} km of our kitchen (orange circle).
+            </p>
+          </div>
         </div>
 
-        <div className="relative">
-          <div
-            ref={elRef}
-            className="h-[48dvh] min-h-[260px] w-full"
-            style={{ position: "relative", zIndex: 0 }}
-          />
+        {/* map */}
+        <div className="relative min-h-[220px] flex-1 sm:h-[46dvh] sm:flex-none">
+          <div ref={elRef} style={{ position: "absolute", inset: 0, zIndex: 0 }} />
           {allowDetect && (
             <button
               type="button"
@@ -487,7 +508,11 @@ function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClose, onC
           )}
         </div>
 
-        <div className="space-y-2 overflow-y-auto px-4 py-3">
+        {/* details + confirm */}
+        <div
+          className="max-h-[45dvh] flex-none space-y-2 overflow-y-auto px-4 pt-3"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold tabular-nums text-slate-700">
               {point ? `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}` : "No pin placed yet"}
