@@ -14,12 +14,14 @@ import {
   FaMapMarkerAlt,
   FaFileInvoice,
   FaTag,
+  FaDrumstickBite,
 } from "react-icons/fa";
 import API from "../services/api";
 import { PRICE, formatINR, normalCost } from "../assets/utils/pricing";
 import { enableOneSignalForUser } from "../services/oneSignal";
 import { useCustomerDelivery } from "../components/DeliveryLocation";
 import { OrderLocations } from "../components/OrderLocations";
+import { OrderExtras, MEAL_ORDER } from "../components/Extras";
 
 const formatDate = (value) => {
   if (!value) return "—";
@@ -40,6 +42,8 @@ const MEAL_ROWS = [
   { key: "lunch", count: "lunchCount", label: "Lunch", Icon: FaSun, tone: "bg-emerald-100 text-emerald-700" },
   { key: "dinner", count: "dinnerCount", label: "Dinner", Icon: FaMoon, tone: "bg-indigo-100 text-indigo-700" },
 ];
+
+const MEAL_NAME = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner" };
 
 /* ---------- order details modal ---------- */
 function OrderDetailsModal({ order, fallback, onClose }) {
@@ -63,7 +67,11 @@ function OrderDetailsModal({ order, fallback, onClose }) {
   const rows = MEAL_ROWS.filter((m) => Number(order[m.count] || 0) > 0);
   const totalMeals = b + l + d;
   const total = Number(order.totalCost || 0);
-  const saving = Math.max(0, normalCost(b, l, d) - total);
+
+  const extras = MEAL_ORDER.flatMap((meal) => (order.extras || []).filter((e) => e.meal === meal));
+  const extrasCost = extras.reduce((t, e) => t + Number(e.price || 0) * Number(e.qty || 0), 0);
+  const mealsCost = total - extrasCost;
+  const saving = Math.max(0, normalCost(b, l, d) - mealsCost);
 
   return (
     <div
@@ -133,6 +141,33 @@ function OrderDetailsModal({ order, fallback, onClose }) {
             </ul>
           </section>
 
+          {/* special extras */}
+          {extras.length > 0 && (
+            <section>
+              <h3 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <FaDrumstickBite className="text-orange-500" /> Special extras
+              </h3>
+              <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-orange-200 bg-orange-50/40">
+                {extras.map((e) => (
+                  <li key={`${e.meal}${e.itemId}`} className="flex items-center gap-2.5 px-3 py-3 sm:gap-3 sm:px-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900">{e.name}</p>
+                      <p className="text-xs text-slate-500">
+                        with {MEAL_NAME[e.meal]} · {formatINR(e.price)} each
+                      </p>
+                    </div>
+                    <span className="flex-none rounded-lg bg-white px-2.5 py-1 text-sm font-bold tabular-nums text-slate-700 ring-1 ring-orange-200">
+                      × {e.qty}
+                    </span>
+                    <span className="w-16 flex-none text-right text-sm font-semibold tabular-nums text-slate-800">
+                      {formatINR(Number(e.price) * Number(e.qty))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {/* bill */}
           <section className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
             <div className="flex items-center justify-between text-sm text-slate-600">
@@ -145,6 +180,12 @@ function OrderDetailsModal({ order, fallback, onClose }) {
                   <FaTag className="text-xs" /> Combo price applied
                 </span>
                 <span className="tabular-nums">− {formatINR(saving)}</span>
+              </div>
+            )}
+            {extrasCost > 0 && (
+              <div className="mt-2 flex items-center justify-between text-sm text-slate-600">
+                <span>Special extras</span>
+                <span className="font-semibold tabular-nums text-slate-800">+ {formatINR(extrasCost)}</span>
               </div>
             )}
             <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-3">
@@ -176,13 +217,16 @@ function OrderDetailsModal({ order, fallback, onClose }) {
   );
 }
 
-/* B / L / D count chips, shared by the table and the mobile cards */
+/* B / L / D count chips + special extras, shared by the table and the mobile cards */
 function MealChips({ order }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-      <span className="rounded-md bg-amber-100 px-2 py-1 text-amber-800">B {order.breakfastCount || 0}</span>
-      <span className="rounded-md bg-emerald-100 px-2 py-1 text-emerald-800">L {order.lunchCount || 0}</span>
-      <span className="rounded-md bg-indigo-100 px-2 py-1 text-indigo-800">D {order.dinnerCount || 0}</span>
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+        <span className="rounded-md bg-amber-100 px-2 py-1 text-amber-800">B {order.breakfastCount || 0}</span>
+        <span className="rounded-md bg-emerald-100 px-2 py-1 text-emerald-800">L {order.lunchCount || 0}</span>
+        <span className="rounded-md bg-indigo-100 px-2 py-1 text-indigo-800">D {order.dinnerCount || 0}</span>
+      </div>
+      <OrderExtras order={order} empty={null} />
     </div>
   );
 }
@@ -269,7 +313,7 @@ function RecentOrders({ orders, loading, onView }) {
                 <tr>
                   <th className={th}>Service</th>
                   <th className={th}>Date</th>
-                  <th className={th}>Meals</th>
+                  <th className={th}>Meals &amp; extras</th>
                   <th className={`${th} text-right`}>Total</th>
                   <th className={`${th} text-center`}>Details</th>
                 </tr>
@@ -277,15 +321,15 @@ function RecentOrders({ orders, loading, onView }) {
               <tbody className="divide-y divide-slate-100">
                 {orders.map((o) => (
                   <tr key={o._id} className="transition hover:bg-orange-50/40">
-                    <td className={`${td} whitespace-nowrap font-semibold text-slate-900`}>{o.serviceId}</td>
-                    <td className={`${td} whitespace-nowrap`}>{formatDate(o.date)}</td>
-                    <td className={td}>
+                    <td className={`${td} whitespace-nowrap align-top font-semibold text-slate-900`}>{o.serviceId}</td>
+                    <td className={`${td} whitespace-nowrap align-top`}>{formatDate(o.date)}</td>
+                    <td className={`${td} align-top`}>
                       <MealChips order={o} />
                     </td>
-                    <td className={`${td} whitespace-nowrap text-right font-extrabold tabular-nums text-slate-900`}>
+                    <td className={`${td} whitespace-nowrap text-right align-top font-extrabold tabular-nums text-slate-900`}>
                       {formatINR(o.totalCost)}
                     </td>
-                    <td className={`${td} text-center`}>
+                    <td className={`${td} text-center align-top`}>
                       <ViewButton onClick={() => onView(o)} />
                     </td>
                   </tr>
