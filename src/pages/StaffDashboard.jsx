@@ -12,6 +12,7 @@ import {
   FaFilePdf,
   FaSearch,
   FaRegCalendarAlt,
+  FaPhoneAlt,
 } from "react-icons/fa";
 import API from "../services/api";
 import {
@@ -76,6 +77,12 @@ const initials = (name) =>
     .map((w) => w[0].toUpperCase())
     .join("") || "?";
 
+const MEALS = [
+  { key: "breakfast", count: "breakfastCount", label: "Breakfast", Icon: FaCoffee, on: "bg-amber-50 text-amber-800 ring-amber-200" },
+  { key: "lunch", count: "lunchCount", label: "Lunch", Icon: FaSun, on: "bg-sky-50 text-sky-800 ring-sky-200" },
+  { key: "dinner", count: "dinnerCount", label: "Dinner", Icon: FaMoon, on: "bg-indigo-50 text-indigo-800 ring-indigo-200" },
+];
+
 /* ---------- small UI ---------- */
 const BTN = {
   primary: "bg-teal-700 text-white hover:bg-teal-800 shadow-sm",
@@ -88,21 +95,26 @@ function Btn({ variant = "primary", className = "", ...rest }) {
   return (
     <button
       type="button"
-      className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-base font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 ${BTN[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 sm:text-base ${BTN[variant]} ${className}`}
       {...rest}
     />
   );
 }
 
+/* compact tile on mobile, wide card from sm up */
 function Stat({ label, value, Icon, tone, iconTone }) {
   return (
-    <div className={`flex items-center gap-4 rounded-2xl p-4 ring-1 ring-slate-200/70 ${tone}`}>
-      <span className={`flex h-12 w-12 flex-none items-center justify-center rounded-xl text-xl ${iconTone}`}>
+    <div
+      className={`flex min-w-0 flex-col items-center gap-1 rounded-2xl p-2.5 text-center ring-1 ring-slate-200/70 sm:flex-row sm:gap-4 sm:p-4 sm:text-left ${tone}`}
+    >
+      <span
+        className={`flex h-8 w-8 flex-none items-center justify-center rounded-lg text-sm sm:h-12 sm:w-12 sm:rounded-xl sm:text-xl ${iconTone}`}
+      >
         <Icon />
       </span>
       <div className="min-w-0">
-        <p className="text-sm font-medium opacity-80">{label}</p>
-        <p className="text-3xl font-bold leading-tight tabular-nums">{value}</p>
+        <p className="truncate text-[11px] font-medium opacity-80 sm:text-sm">{label}</p>
+        <p className="text-2xl font-bold leading-tight tabular-nums sm:text-3xl">{value}</p>
       </div>
     </div>
   );
@@ -116,7 +128,7 @@ function LocationButton({ location }) {
       target="_blank"
       rel="noreferrer"
       title="Open delivery location on map"
-      className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-sky-50 text-sky-600 transition hover:bg-sky-100 hover:text-sky-800"
+      className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-full bg-sky-50 text-sky-600 transition hover:bg-sky-100 hover:text-sky-800"
       onClick={(e) => e.stopPropagation()}
     >
       <FaMapMarkerAlt className="text-sm" />
@@ -124,7 +136,8 @@ function LocationButton({ location }) {
   );
 }
 
-function OrdersTable({ rows, showDate, emptyText }) {
+/* ---------- orders: table (sm and up) ---------- */
+function OrdersTable({ rows, showDate }) {
   const s = sumMeals(rows);
   const th = "px-4 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500";
   const td = "px-4 py-3.5 text-base text-slate-700 align-top";
@@ -143,52 +156,139 @@ function OrdersTable({ rows, showDate, emptyText }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {rows.length === 0 ? (
-            <tr>
-              <td colSpan={showDate ? 7 : 6} className="px-4 py-12 text-center text-base text-slate-500">
-                {emptyText}
-              </td>
-            </tr>
-          ) : (
-            rows.map((o) => (
-              <tr key={o._id} className="transition hover:bg-teal-50/40">
-                {showDate && <td className={`${td} whitespace-nowrap`}>{prettyDate(o.date)}</td>}
-                <td className={td}>
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-teal-50 text-sm font-semibold text-teal-800">
-                      {initials(o.customer?.name)}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900">{o.customer?.name || "—"}</p>
-                      <p className="whitespace-nowrap text-sm text-slate-500">{o.customer?.phone || "—"}</p>
-                    </div>
+          {rows.map((o) => (
+            <tr key={o._id} className="transition hover:bg-teal-50/40">
+              {showDate && <td className={`${td} whitespace-nowrap`}>{prettyDate(o.date)}</td>}
+              <td className={td}>
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-teal-50 text-sm font-semibold text-teal-800">
+                    {initials(o.customer?.name)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-900">{o.customer?.name || "—"}</p>
+                    <p className="whitespace-nowrap text-sm text-slate-500">{o.customer?.phone || "—"}</p>
                   </div>
-                </td>
-                <td className={`${td} min-w-[10rem] text-sm`}>{o.customer?.address || "—"}</td>
-                <td className={td}>
-                  <OrderLocations order={o} fallback={o.customer?.location} variant="compact" />
-                </td>
-                <td className={`${td} text-right tabular-nums`}>{o.breakfastCount || 0}</td>
-                <td className={`${td} text-right tabular-nums`}>{o.lunchCount || 0}</td>
-                <td className={`${td} text-right tabular-nums`}>{o.dinnerCount || 0}</td>
-              </tr>
-            ))
-          )}
-        </tbody>
-        {rows.length > 0 && (
-          <tfoot className="bg-teal-50">
-            <tr>
-              <td colSpan={showDate ? 4 : 3} className="px-4 py-3 text-base font-bold text-teal-900">
-                Total
+                </div>
               </td>
-              <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.breakfast}</td>
-              <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.lunch}</td>
-              <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.dinner}</td>
+              <td className={`${td} min-w-[10rem] text-sm`}>{o.customer?.address || "—"}</td>
+              <td className={td}>
+                <OrderLocations order={o} fallback={o.customer?.location} variant="compact" />
+              </td>
+              <td className={`${td} text-right tabular-nums`}>{o.breakfastCount || 0}</td>
+              <td className={`${td} text-right tabular-nums`}>{o.lunchCount || 0}</td>
+              <td className={`${td} text-right tabular-nums`}>{o.dinnerCount || 0}</td>
             </tr>
-          </tfoot>
-        )}
+          ))}
+        </tbody>
+        <tfoot className="bg-teal-50">
+          <tr>
+            <td colSpan={showDate ? 4 : 3} className="px-4 py-3 text-base font-bold text-teal-900">
+              Total
+            </td>
+            <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.breakfast}</td>
+            <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.lunch}</td>
+            <td className="px-4 py-3 text-right text-base font-bold tabular-nums text-teal-900">{s.dinner}</td>
+          </tr>
+        </tfoot>
       </table>
     </div>
+  );
+}
+
+/* ---------- orders: one card per order (mobile) ---------- */
+function OrderCard({ o, showDate }) {
+  const phone = o.customer?.phone;
+  const address = o.customer?.address;
+
+  return (
+    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      {/* customer */}
+      <header className="flex items-center gap-3 px-3.5 pt-3.5">
+        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-teal-50 text-sm font-semibold text-teal-800">
+          {initials(o.customer?.name)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-base font-semibold leading-tight text-slate-900">
+            {o.customer?.name || "—"}
+          </p>
+          {showDate && <p className="text-xs font-medium text-teal-700">{prettyDate(o.date)}</p>}
+          <p className="truncate text-sm text-slate-500">{phone || "—"}</p>
+        </div>
+        {phone && (
+          <a
+            href={`tel:${phone}`}
+            aria-label={`Call ${o.customer?.name || "customer"}`}
+            className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100 transition active:scale-95"
+          >
+            <FaPhoneAlt className="text-sm" />
+          </a>
+        )}
+      </header>
+
+      {address && <p className="px-3.5 pt-2 text-sm leading-snug text-slate-600">{address}</p>}
+
+      {/* meal counts */}
+      <div className="grid grid-cols-3 gap-2 px-3.5 pt-3">
+        {MEALS.map((m) => {
+          const n = Number(o[m.count] || 0);
+          return (
+            <div
+              key={m.key}
+              className={`flex flex-col items-center rounded-xl px-1 py-2 ring-1 ring-inset ${
+                n > 0 ? m.on : "bg-slate-50 text-slate-300 ring-slate-100"
+              }`}
+            >
+              <m.Icon className="text-sm" />
+              <span className="mt-1 text-xl font-bold leading-none tabular-nums">{n}</span>
+              <span className="mt-1 text-[10px] font-semibold uppercase tracking-wide">{m.label}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* delivery locations */}
+      <div className="mt-3 border-t border-slate-100 bg-slate-50/70 px-3.5 py-3">
+        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+          Delivery location
+        </p>
+        <div className="[&_ul]:min-w-0">
+          <OrderLocations order={o} fallback={o.customer?.location} variant="compact" />
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/* cards on mobile, table from sm up, with one shared empty state */
+function OrdersView({ rows, showDate, emptyText }) {
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-12 text-center text-base text-slate-500">
+        {emptyText}
+      </div>
+    );
+  }
+
+  const s = sumMeals(rows);
+
+  return (
+    <>
+      <div className="space-y-3 sm:hidden">
+        {rows.map((o) => (
+          <OrderCard key={o._id} o={o} showDate={showDate} />
+        ))}
+        <div className="flex items-center justify-between rounded-2xl bg-teal-50 px-4 py-3 text-sm font-bold text-teal-900 ring-1 ring-teal-100">
+          <span>Total</span>
+          <span className="tabular-nums">
+            B {s.breakfast} · L {s.lunch} · D {s.dinner}
+          </span>
+        </div>
+      </div>
+
+      <div className="hidden sm:block">
+        <OrdersTable rows={rows} showDate={showDate} />
+      </div>
+    </>
   );
 }
 
@@ -271,16 +371,18 @@ function CustomersModal({ open, onClose, customers, orders }) {
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-5xl sm:rounded-3xl"
+        className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[92dvh] sm:max-w-5xl sm:rounded-3xl"
       >
-        <header className="flex items-center justify-between gap-4 bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 px-6 py-5 text-white">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
+        <header className="flex flex-none items-center justify-between gap-3 bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 px-4 py-4 text-white sm:px-6 sm:py-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 flex-none items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25 sm:h-11 sm:w-11">
               <FaUsers />
             </span>
-            <div>
-              <h2 className="text-xl font-semibold">{selected ? selected.name : "All customers"}</h2>
-              <p className="text-base text-teal-100">
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-semibold sm:text-xl">
+                {selected ? selected.name : "All customers"}
+              </h2>
+              <p className="truncate text-sm text-teal-100 sm:text-base">
                 {selected
                   ? `${selected.customerId} · ${customerOrders.length} orders`
                   : `${customers.length} customers`}
@@ -291,48 +393,48 @@ function CustomersModal({ open, onClose, customers, orders }) {
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-xl px-3 py-1.5 text-2xl leading-none text-teal-100 hover:bg-white/15 hover:text-white"
+            className="flex-none rounded-xl px-3 py-1.5 text-2xl leading-none text-teal-100 hover:bg-white/15 hover:text-white"
           >
             ×
           </button>
         </header>
 
-        <div className="overflow-y-auto p-5 sm:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/60 p-3 sm:p-6">
           {!selected ? (
             <>
-              <div className="relative mb-4 sm:w-80">
+              <div className="relative mb-3 sm:mb-4 sm:w-80">
                 <FaSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
                 <input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search by name, ID or phone"
-                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-4 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15"
+                  className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15"
                 />
               </div>
               {list.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-slate-300 py-12 text-center text-base text-slate-500">
+                <p className="rounded-2xl border border-dashed border-slate-300 bg-white py-12 text-center text-base text-slate-500">
                   No customers found.
                 </p>
               ) : (
-                <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-200">
+                <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                   {list.map((c) => (
-                    <li key={c._id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <li key={c._id} className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4">
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-teal-50 text-base font-semibold text-teal-800">
                           {(c.name || "?").charAt(0).toUpperCase()}
                         </span>
                         <div className="min-w-0">
                           <p className="truncate text-base font-medium text-slate-900">{c.name || "Unknown"}</p>
-                          <p className="text-sm text-slate-500">
+                          <p className="truncate text-xs text-slate-500 sm:text-sm">
                             {c.customerId} · {c.phone || "no phone"} · {orderCount[c._id] || 0} orders
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-none items-center gap-2">
                         <LocationButton location={c.location} />
-                        <Btn variant="primary" className="!py-1.5 text-sm" onClick={() => setSelected(c)}>
-                          View orders
+                        <Btn variant="primary" className="!px-3 !py-1.5 text-sm" onClick={() => setSelected(c)}>
+                          View<span className="hidden sm:inline"> orders</span>
                         </Btn>
                       </div>
                     </li>
@@ -341,12 +443,12 @@ function CustomersModal({ open, onClose, customers, orders }) {
               )}
             </>
           ) : (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <Btn variant="light" className="!py-2" onClick={() => setSelected(null)}>
-                    ← All customers
-                  </Btn>
+            <div className="space-y-3 sm:space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Btn variant="light" className="!py-2" onClick={() => setSelected(null)}>
+                  ← All customers
+                </Btn>
+                <div className="flex items-center gap-2">
                   <LocationButton location={selected.location} />
                   {hasLocation(selected.location) && (
                     <a
@@ -359,25 +461,27 @@ function CustomersModal({ open, onClose, customers, orders }) {
                     </a>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={sortDir}
-                    onChange={(e) => setSortDir(e.target.value)}
-                    aria-label="Sort by date"
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15"
-                  >
-                    <option value="desc">Date: newest first</option>
-                    <option value="asc">Date: oldest first</option>
-                  </select>
-                  <Btn variant="dark" onClick={onPrint} disabled={customerOrders.length === 0}>
-                    <FaPrint className="text-sm" /> Print
-                  </Btn>
-                  <Btn onClick={onPDF} disabled={customerOrders.length === 0}>
-                    <FaFilePdf className="text-sm" /> Download PDF
-                  </Btn>
-                </div>
               </div>
-              <OrdersTable rows={customerOrders} showDate emptyText="This customer has no orders yet." />
+
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
+                <select
+                  value={sortDir}
+                  onChange={(e) => setSortDir(e.target.value)}
+                  aria-label="Sort by date"
+                  className="col-span-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15 sm:col-span-1 sm:w-auto"
+                >
+                  <option value="desc">Date: newest first</option>
+                  <option value="asc">Date: oldest first</option>
+                </select>
+                <Btn variant="dark" onClick={onPrint} disabled={customerOrders.length === 0}>
+                  <FaPrint className="text-sm" /> Print
+                </Btn>
+                <Btn onClick={onPDF} disabled={customerOrders.length === 0}>
+                  <FaFilePdf className="text-sm" /> PDF
+                </Btn>
+              </div>
+
+              <OrdersView rows={customerOrders} showDate emptyText="This customer has no orders yet." />
             </div>
           )}
         </div>
@@ -447,20 +551,20 @@ export default function StaffDashboard() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+    <div className="mx-auto max-w-6xl space-y-4 overflow-x-clip p-3 sm:space-y-6 sm:p-6">
       {/* hero header */}
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 p-5 text-white shadow-lg sm:p-7">
+      <header className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 p-4 text-white shadow-lg sm:rounded-3xl sm:p-7">
         <span className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
         <span className="pointer-events-none absolute -bottom-16 right-28 h-40 w-40 rounded-full bg-white/5" />
-        <div className="relative flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-teal-200">Staff</p>
-            <h1 className="mt-0.5 text-3xl font-semibold">Staff dashboard</h1>
-            <p className="mt-1 text-base text-teal-100">
+        <div className="relative flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-200 sm:text-xs">Staff</p>
+            <h1 className="mt-0.5 text-2xl font-semibold sm:text-3xl">Staff dashboard</h1>
+            <p className="mt-1 text-sm leading-snug text-teal-100 sm:text-base">
               Pick a date to see that day's orders and where each meal goes.
             </p>
           </div>
-          <Btn variant="glass" onClick={() => setShowCustomers(true)}>
+          <Btn variant="glass" className="w-full sm:w-auto" onClick={() => setShowCustomers(true)}>
             <FaUsers />
             Customers
             <span className="rounded-full bg-white/25 px-2 text-sm tabular-nums">{customers.length}</span>
@@ -469,10 +573,10 @@ export default function StaffDashboard() {
       </header>
 
       {/* controls */}
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-end gap-4">
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex sm:flex-wrap sm:items-end sm:justify-between sm:gap-4 sm:space-y-0 sm:p-5">
+        <div className="space-y-3 sm:flex sm:flex-wrap sm:items-end sm:gap-4 sm:space-y-0">
           <div>
-            <label htmlFor="staff-date" className="mb-1.5 block text-base font-medium text-slate-700">
+            <label htmlFor="staff-date" className="mb-1.5 block text-sm font-medium text-slate-700 sm:text-base">
               Select date
             </label>
             <div className="relative">
@@ -482,10 +586,10 @@ export default function StaffDashboard() {
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-base font-medium text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15"
+                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-base font-medium text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15 sm:w-auto"
               />
             </div>
-            {date && <p className="mt-1.5 text-sm text-slate-500">{longDate(date)}</p>}
+            {date && <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">{longDate(date)}</p>}
           </div>
           <div className="relative w-full sm:w-64">
             <FaSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
@@ -498,18 +602,19 @@ export default function StaffDashboard() {
             />
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <Btn variant="dark" onClick={onPrint} disabled={dayOrders.length === 0}>
             <FaPrint className="text-sm" /> Print
           </Btn>
           <Btn onClick={onPDF} disabled={dayOrders.length === 0}>
-            <FaFilePdf className="text-sm" /> Download PDF
+            <FaFilePdf className="text-sm" /> <span className="sm:hidden">PDF</span>
+            <span className="hidden sm:inline">Download PDF</span>
           </Btn>
         </div>
       </section>
 
       {/* stats */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="grid grid-cols-4 gap-2 sm:gap-3">
         <Stat label="Orders" value={dayOrders.length} Icon={FaClipboardList} tone="bg-teal-800 text-white" iconTone="bg-white/15 text-white" />
         <Stat label="Breakfast" value={totals.breakfast} Icon={FaCoffee} tone="bg-amber-50 text-slate-900" iconTone="bg-amber-100 text-amber-700" />
         <Stat label="Lunch" value={totals.lunch} Icon={FaSun} tone="bg-sky-50 text-slate-900" iconTone="bg-sky-100 text-sky-700" />
@@ -521,7 +626,7 @@ export default function StaffDashboard() {
           Loading…
         </div>
       ) : (
-        <OrdersTable rows={dayOrders} showDate={false} emptyText="No orders on this date." />
+        <OrdersView rows={dayOrders} showDate={false} emptyText="No orders on this date." />
       )}
 
       <CustomersModal
