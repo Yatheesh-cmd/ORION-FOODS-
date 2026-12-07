@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import {
   FaMapMarkerAlt,
@@ -13,6 +13,11 @@ import {
   FaSearch,
   FaRegCalendarAlt,
   FaPhoneAlt,
+  FaTruck,
+  FaSyncAlt,
+  FaChevronLeft,
+  FaChevronRight,
+  FaArrowLeft,
 } from "react-icons/fa";
 import API from "../services/api";
 import {
@@ -82,6 +87,23 @@ const MEALS = [
   { key: "lunch", count: "lunchCount", label: "Lunch", Icon: FaSun, on: "bg-sky-50 text-sky-800 ring-sky-200" },
   { key: "dinner", count: "dinnerCount", label: "Dinner", Icon: FaMoon, on: "bg-indigo-50 text-indigo-800 ring-indigo-200" },
 ];
+
+const TABS = [
+  {
+    id: "orders",
+    label: "Orders",
+    Icon: FaClipboardList,
+    text: "Pick a date to see that day's orders and where each meal goes.",
+  },
+  {
+    id: "customers",
+    label: "Customers",
+    Icon: FaUsers,
+    text: "Find a customer and see all their orders.",
+  },
+];
+
+const SIDEBAR_KEY = "staffSidebarCollapsed";
 
 /* ---------- small UI ---------- */
 const BTN = {
@@ -202,7 +224,6 @@ function OrderCard({ o, showDate }) {
 
   return (
     <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      {/* customer */}
       <header className="flex items-center gap-3 px-3.5 pt-3.5">
         <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-teal-50 text-sm font-semibold text-teal-800">
           {initials(o.customer?.name)}
@@ -227,7 +248,6 @@ function OrderCard({ o, showDate }) {
 
       {address && <p className="px-3.5 pt-2 text-sm leading-snug text-slate-600">{address}</p>}
 
-      {/* meal counts */}
       <div className="grid grid-cols-3 gap-2 px-3.5 pt-3">
         {MEALS.map((m) => {
           const n = Number(o[m.count] || 0);
@@ -246,7 +266,6 @@ function OrderCard({ o, showDate }) {
         })}
       </div>
 
-      {/* delivery locations */}
       <div className="mt-3 border-t border-slate-100 bg-slate-50/70 px-3.5 py-3">
         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
           Delivery location
@@ -292,31 +311,11 @@ function OrdersView({ rows, showDate, emptyText }) {
   );
 }
 
-/* ---------- Customers modal ---------- */
-function CustomersModal({ open, onClose, customers, orders }) {
+/* ---------- Customers (a page of its own, no longer a popup) ---------- */
+function CustomersView({ customers, orders }) {
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState("");
   const [sortDir, setSortDir] = useState("desc");
-
-  useEffect(() => {
-    if (!open) {
-      setSelected(null);
-      setSearch("");
-      setSortDir("desc");
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [open, onClose]);
 
   const orderCount = useMemo(() => {
     const m = {};
@@ -344,8 +343,6 @@ function CustomersModal({ open, onClose, customers, orders }) {
     return rows;
   }, [orders, selected, sortDir]);
 
-  if (!open) return null;
-
   const reportTitle = selected ? `Orders – ${selected.name}` : "";
   const reportSub = selected ? `${selected.customerId} · ${customerOrders.length} orders` : "";
   const html = () => makeReport({ title: reportTitle, subtitle: reportSub, rows: customerOrders, showDate: true });
@@ -362,131 +359,295 @@ function CustomersModal({ open, onClose, customers, orders }) {
     }
   };
 
+  if (!selected) {
+    return (
+      <div className="space-y-3 sm:space-y-4">
+        <div className="relative sm:w-80">
+          <FaSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, ID or phone"
+            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15"
+          />
+        </div>
+
+        {list.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-slate-300 bg-white py-12 text-center text-base text-slate-500">
+            No customers found.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            {list.map((c) => (
+              <li key={c._id} className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-teal-50 text-base font-semibold text-teal-800">
+                    {(c.name || "?").charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-base font-medium text-slate-900">{c.name || "Unknown"}</p>
+                    <p className="truncate text-xs text-slate-500 sm:text-sm">
+                      {c.customerId} · {c.phone || "no phone"} · {orderCount[c._id] || 0} orders
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-none items-center gap-2">
+                  <LocationButton location={c.location} />
+                  <Btn variant="primary" className="!px-3 !py-1.5 text-sm" onClick={() => setSelected(c)}>
+                    View<span className="hidden sm:inline"> orders</span>
+                  </Btn>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[92dvh] sm:max-w-5xl sm:rounded-3xl"
-      >
-        <header className="flex flex-none items-center justify-between gap-3 bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 px-4 py-4 text-white sm:px-6 sm:py-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 flex-none items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25 sm:h-11 sm:w-11">
-              <FaUsers />
-            </span>
-            <div className="min-w-0">
-              <h2 className="truncate text-lg font-semibold sm:text-xl">
-                {selected ? selected.name : "All customers"}
-              </h2>
-              <p className="truncate text-sm text-teal-100 sm:text-base">
-                {selected
-                  ? `${selected.customerId} · ${customerOrders.length} orders`
-                  : `${customers.length} customers`}
-              </p>
-            </div>
-          </div>
+    <div className="space-y-3 sm:space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex-none rounded-xl px-3 py-1.5 text-2xl leading-none text-teal-100 hover:bg-white/15 hover:text-white"
+            onClick={() => setSelected(null)}
+            aria-label="Back to all customers"
+            className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-slate-100 text-slate-700 transition hover:bg-slate-200 active:scale-95"
           >
-            ×
+            <FaArrowLeft />
           </button>
-        </header>
-
-        <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/60 p-3 sm:p-6">
-          {!selected ? (
-            <>
-              <div className="relative mb-3 sm:mb-4 sm:w-80">
-                <FaSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by name, ID or phone"
-                  className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15"
-                />
-              </div>
-              {list.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-slate-300 bg-white py-12 text-center text-base text-slate-500">
-                  No customers found.
-                </p>
-              ) : (
-                <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                  {list.map((c) => (
-                    <li key={c._id} className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-teal-50 text-base font-semibold text-teal-800">
-                          {(c.name || "?").charAt(0).toUpperCase()}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-base font-medium text-slate-900">{c.name || "Unknown"}</p>
-                          <p className="truncate text-xs text-slate-500 sm:text-sm">
-                            {c.customerId} · {c.phone || "no phone"} · {orderCount[c._id] || 0} orders
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-none items-center gap-2">
-                        <LocationButton location={c.location} />
-                        <Btn variant="primary" className="!px-3 !py-1.5 text-sm" onClick={() => setSelected(c)}>
-                          View<span className="hidden sm:inline"> orders</span>
-                        </Btn>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          ) : (
-            <div className="space-y-3 sm:space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Btn variant="light" className="!py-2" onClick={() => setSelected(null)}>
-                  ← All customers
-                </Btn>
-                <div className="flex items-center gap-2">
-                  <LocationButton location={selected.location} />
-                  {hasLocation(selected.location) && (
-                    <a
-                      href={mapsLink(selected.location.lat, selected.location.lng)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-sky-700 hover:underline"
-                    >
-                      Open in Maps <FaExternalLinkAlt className="text-xs" />
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
-                <select
-                  value={sortDir}
-                  onChange={(e) => setSortDir(e.target.value)}
-                  aria-label="Sort by date"
-                  className="col-span-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15 sm:col-span-1 sm:w-auto"
-                >
-                  <option value="desc">Date: newest first</option>
-                  <option value="asc">Date: oldest first</option>
-                </select>
-                <Btn variant="dark" onClick={onPrint} disabled={customerOrders.length === 0}>
-                  <FaPrint className="text-sm" /> Print
-                </Btn>
-                <Btn onClick={onPDF} disabled={customerOrders.length === 0}>
-                  <FaFilePdf className="text-sm" /> PDF
-                </Btn>
-              </div>
-
-              <OrdersView rows={customerOrders} showDate emptyText="This customer has no orders yet." />
-            </div>
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold text-slate-900">{selected.name}</p>
+            <p className="truncate text-sm text-slate-500">
+              {selected.customerId} · {customerOrders.length} orders
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <LocationButton location={selected.location} />
+          {hasLocation(selected.location) && (
+            <a
+              href={mapsLink(selected.location.lat, selected.location.lng)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-sky-700 hover:underline"
+            >
+              Open in Maps <FaExternalLinkAlt className="text-xs" />
+            </a>
           )}
         </div>
       </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
+        <select
+          value={sortDir}
+          onChange={(e) => setSortDir(e.target.value)}
+          aria-label="Sort by date"
+          className="col-span-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15 sm:col-span-1 sm:w-auto"
+        >
+          <option value="desc">Date: newest first</option>
+          <option value="asc">Date: oldest first</option>
+        </select>
+        <Btn variant="dark" onClick={onPrint} disabled={customerOrders.length === 0}>
+          <FaPrint className="text-sm" /> Print
+        </Btn>
+        <Btn onClick={onPDF} disabled={customerOrders.length === 0}>
+          <FaFilePdf className="text-sm" /> PDF
+        </Btn>
+      </div>
+
+      <OrdersView rows={customerOrders} showDate emptyText="This customer has no orders yet." />
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Desktop sidebar (collapsible) and mobile bottom navigation          */
+/* ------------------------------------------------------------------ */
+
+function SideNavItem({ tab, active, count, collapsed, onClick }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      aria-label={collapsed ? `${tab.label} (${count})` : undefined}
+      onClick={onClick}
+      className={`group relative flex items-center rounded-xl text-base font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+        collapsed ? "h-11 w-11 justify-center self-center" : "w-full gap-3 px-3 py-2.5"
+      } ${
+        active
+          ? "bg-gradient-to-r from-teal-50 to-white text-teal-800 shadow-sm ring-1 ring-teal-100"
+          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+      }`}
+    >
+      {active && (
+        <span aria-hidden="true" className="absolute -left-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-teal-600" />
+      )}
+
+      <span
+        className={`flex h-8 w-8 flex-none items-center justify-center rounded-lg transition-colors ${
+          active ? "bg-teal-700 text-white shadow-sm" : "bg-slate-100 text-slate-500 group-hover:bg-white group-hover:text-slate-700"
+        }`}
+      >
+        <tab.Icon className="text-[15px]" />
+      </span>
+
+      {!collapsed && (
+        <>
+          <span className="flex-1 truncate text-left">{tab.label}</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-sm tabular-nums ${
+              active ? "bg-teal-100 text-teal-800" : "bg-slate-100 text-slate-500"
+            }`}
+          >
+            {count}
+          </span>
+        </>
+      )}
+
+      {collapsed && (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-sm font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+        >
+          {tab.label} · {count}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function Sidebar({ tab, counts, dayInfo, collapsed, refreshing, onToggle, onSelect, onRefresh }) {
+  return (
+    <aside
+      className={`hidden flex-none border-r border-slate-200 bg-gradient-to-b from-white to-slate-50/60 transition-[width] duration-300 md:block ${
+        collapsed ? "w-[4.75rem]" : "w-64"
+      }`}
+    >
+      <div className="sticky top-16 flex h-[calc(100vh-4rem)] flex-col gap-4 p-3">
+        {/* brand */}
+        <div className={`flex items-center gap-3 ${collapsed ? "justify-center" : "px-1 pt-1"}`}>
+          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-teal-800 text-white shadow-md shadow-teal-900/20 ring-4 ring-teal-50">
+            <FaTruck className="text-lg" />
+          </span>
+          {!collapsed && (
+            <div className="min-w-0 leading-tight">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Staff</p>
+              <h2 className="truncate text-lg font-semibold text-slate-900">Dashboard</h2>
+            </div>
+          )}
+        </div>
+
+        {/* nav */}
+        <div className="flex flex-col gap-1.5">
+          {collapsed ? (
+            <div className="mx-auto h-px w-8 bg-slate-200" aria-hidden="true" />
+          ) : (
+            <p className="px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Menu</p>
+          )}
+          <nav role="tablist" aria-label="Staff sections" aria-orientation="vertical" className="flex flex-col gap-1.5">
+            {TABS.map((t) => (
+              <SideNavItem
+                key={t.id}
+                tab={t}
+                active={tab === t.id}
+                count={counts[t.id]}
+                collapsed={collapsed}
+                onClick={() => onSelect(t.id)}
+              />
+            ))}
+          </nav>
+        </div>
+
+        {/* day summary */}
+        {!collapsed && (
+          <div className="mt-2 rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-50 p-3.5 ring-1 ring-teal-100">
+            <p className="text-sm font-medium text-teal-800">{dayInfo.label}</p>
+            <p className="mt-1.5 text-2xl font-semibold tabular-nums text-slate-900">
+              {dayInfo.orders}
+              <span className="ml-1 text-sm font-medium text-slate-500">{dayInfo.orders === 1 ? "order" : "orders"}</span>
+            </p>
+            <p className="mt-0.5 text-sm tabular-nums text-slate-500">
+              B {dayInfo.breakfast} · L {dayInfo.lunch} · D {dayInfo.dinner}
+            </p>
+          </div>
+        )}
+
+        {/* footer */}
+        <div className={`mt-auto flex gap-2 border-t border-slate-100 pt-3 ${collapsed ? "flex-col items-center" : "items-center"}`}>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            aria-label="Refresh data"
+            title="Refresh data"
+            className={`flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-base font-medium text-slate-600 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-60 ${
+              collapsed ? "h-11 w-11" : "flex-1 px-3.5 py-2.5"
+            }`}
+          >
+            <FaSyncAlt className={`text-sm ${refreshing ? "animate-spin" : ""}`} />
+            {!collapsed && (refreshing ? "Refreshing…" : "Refresh data")}
+          </button>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="flex h-11 w-11 flex-none items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
+            {collapsed ? <FaChevronRight className="text-sm" /> : <FaChevronLeft className="text-sm" />}
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function BottomNav({ tab, counts, onSelect }) {
+  return (
+    <nav
+      role="tablist"
+      aria-label="Staff sections"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] backdrop-blur md:hidden"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <div className="mx-auto grid max-w-sm grid-cols-2 gap-1 px-2 py-1.5">
+        {TABS.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-label={t.label}
+              onClick={() => onSelect(t.id)}
+              className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 active:scale-95"
+            >
+              <span
+                className={`relative flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 ${
+                  active ? "bg-teal-100 text-teal-800" : "text-slate-500"
+                }`}
+              >
+                <t.Icon className="text-lg" />
+                <span
+                  className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none tabular-nums ring-2 ring-white ${
+                    active ? "bg-teal-700 text-white" : "bg-slate-300 text-slate-700"
+                  }`}
+                >
+                  {counts[t.id]}
+                </span>
+              </span>
+              <span className={active ? "font-semibold text-teal-800" : "text-slate-500"}>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 
@@ -497,24 +658,45 @@ export default function StaffDashboard() {
   const [loading, setLoading] = useState(true);
   const [date, setDate] = useState(todayInput());
   const [query, setQuery] = useState("");
-  const [showCustomers, setShowCustomers] = useState(false);
+  const [tab, setTab] = useState("orders");
+
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = () =>
+    setCollapsed((c) => {
+      const next = !c;
+      try {
+        localStorage.setItem(SIDEBAR_KEY, next ? "1" : "0");
+      } catch {
+        /* storage unavailable */
+      }
+      return next;
+    });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [o, c] = await Promise.allSettled([API.get("/orders"), API.get("/customers")]);
+    const orderList = o.status === "fulfilled" && Array.isArray(o.value.data) ? o.value.data : [];
+    const customerList = c.status === "fulfilled" && Array.isArray(c.value.data) ? c.value.data : [];
+    if (o.status === "rejected") toast.error("Couldn't load orders");
+
+    const map = new Map();
+    orderList.forEach((x) => x.customer?._id && map.set(x.customer._id, x.customer));
+    customerList.forEach((x) => map.set(x._id, { ...map.get(x._id), ...x }));
+
+    setCustomers([...map.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))));
+    setOrders(orderList.map((x) => ({ ...x, customer: map.get(x.customer?._id) || x.customer })));
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
-    (async () => {
-      const [o, c] = await Promise.allSettled([API.get("/orders"), API.get("/customers")]);
-      const orderList = o.status === "fulfilled" && Array.isArray(o.value.data) ? o.value.data : [];
-      const customerList = c.status === "fulfilled" && Array.isArray(c.value.data) ? c.value.data : [];
-      if (o.status === "rejected") toast.error("Couldn't load orders");
-
-      const map = new Map();
-      orderList.forEach((x) => x.customer?._id && map.set(x.customer._id, x.customer));
-      customerList.forEach((x) => map.set(x._id, { ...map.get(x._id), ...x }));
-
-      setCustomers([...map.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))));
-      setOrders(orderList.map((x) => ({ ...x, customer: map.get(x.customer?._id) || x.customer })));
-      setLoading(false);
-    })();
-  }, []);
+    load();
+  }, [load]);
 
   const dayOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -530,6 +712,21 @@ export default function StaffDashboard() {
       .sort((a, b) => String(a.customer?.name).localeCompare(String(b.customer?.name)));
   }, [orders, date, query]);
   const totals = useMemo(() => sumMeals(dayOrders), [dayOrders]);
+
+  const counts = { orders: dayOrders.length, customers: customers.length };
+  const dayInfo = {
+    label: date === todayInput() ? "Today" : longDate(date) || "Selected day",
+    orders: dayOrders.length,
+    breakfast: totals.breakfast,
+    lunch: totals.lunch,
+    dinner: totals.dinner,
+  };
+  const activeTab = TABS.find((t) => t.id === tab);
+
+  const switchTab = (id) => {
+    setTab(id);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const dayHtml = () =>
     makeReport({
@@ -551,90 +748,116 @@ export default function StaffDashboard() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 overflow-x-clip p-3 sm:space-y-6 sm:p-6">
-      {/* hero header */}
-      <header className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 p-4 text-white shadow-lg sm:rounded-3xl sm:p-7">
-        <span className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
-        <span className="pointer-events-none absolute -bottom-16 right-28 h-40 w-40 rounded-full bg-white/5" />
-        <div className="relative flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-200 sm:text-xs">Staff</p>
-            <h1 className="mt-0.5 text-2xl font-semibold sm:text-3xl">Staff dashboard</h1>
-            <p className="mt-1 text-sm leading-snug text-teal-100 sm:text-base">
-              Pick a date to see that day's orders and where each meal goes.
-            </p>
-          </div>
-          <Btn variant="glass" className="w-full sm:w-auto" onClick={() => setShowCustomers(true)}>
-            <FaUsers />
-            Customers
-            <span className="rounded-full bg-white/25 px-2 text-sm tabular-nums">{customers.length}</span>
-          </Btn>
-        </div>
-      </header>
-
-      {/* controls */}
-      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex sm:flex-wrap sm:items-end sm:justify-between sm:gap-4 sm:space-y-0 sm:p-5">
-        <div className="space-y-3 sm:flex sm:flex-wrap sm:items-end sm:gap-4 sm:space-y-0">
-          <div>
-            <label htmlFor="staff-date" className="mb-1.5 block text-sm font-medium text-slate-700 sm:text-base">
-              Select date
-            </label>
-            <div className="relative">
-              <FaRegCalendarAlt className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
-              <input
-                id="staff-date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-base font-medium text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15 sm:w-auto"
-              />
-            </div>
-            {date && <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">{longDate(date)}</p>}
-          </div>
-          <div className="relative w-full sm:w-64">
-            <FaSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, phone, address"
-              className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-4 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15"
-            />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <Btn variant="dark" onClick={onPrint} disabled={dayOrders.length === 0}>
-            <FaPrint className="text-sm" /> Print
-          </Btn>
-          <Btn onClick={onPDF} disabled={dayOrders.length === 0}>
-            <FaFilePdf className="text-sm" /> <span className="sm:hidden">PDF</span>
-            <span className="hidden sm:inline">Download PDF</span>
-          </Btn>
-        </div>
-      </section>
-
-      {/* stats */}
-      <section className="grid grid-cols-4 gap-2 sm:gap-3">
-        <Stat label="Orders" value={dayOrders.length} Icon={FaClipboardList} tone="bg-teal-800 text-white" iconTone="bg-white/15 text-white" />
-        <Stat label="Breakfast" value={totals.breakfast} Icon={FaCoffee} tone="bg-amber-50 text-slate-900" iconTone="bg-amber-100 text-amber-700" />
-        <Stat label="Lunch" value={totals.lunch} Icon={FaSun} tone="bg-sky-50 text-slate-900" iconTone="bg-sky-100 text-sky-700" />
-        <Stat label="Dinner" value={totals.dinner} Icon={FaMoon} tone="bg-indigo-50 text-slate-900" iconTone="bg-indigo-100 text-indigo-700" />
-      </section>
-
-      {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-500">
-          Loading…
-        </div>
-      ) : (
-        <OrdersView rows={dayOrders} showDate={false} emptyText="No orders on this date." />
-      )}
-
-      <CustomersModal
-        open={showCustomers}
-        onClose={() => setShowCustomers(false)}
-        customers={customers}
-        orders={orders}
+    <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[90rem] flex-col md:flex-row">
+      {/* ================= SIDEBAR (desktop) ================= */}
+      <Sidebar
+        tab={tab}
+        counts={counts}
+        dayInfo={dayInfo}
+        collapsed={collapsed}
+        refreshing={loading}
+        onToggle={toggleSidebar}
+        onSelect={switchTab}
+        onRefresh={load}
       />
+
+      {/* ================= MAIN ================= */}
+      <main className="min-w-0 flex-1 space-y-4 overflow-x-clip p-3 pb-28 sm:space-y-6 sm:p-6 sm:pb-28 md:pb-6">
+        {/* hero header */}
+        <header className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 p-4 text-white shadow-lg sm:rounded-3xl sm:p-7">
+          <span className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
+          <span className="pointer-events-none absolute -bottom-16 right-28 h-40 w-40 rounded-full bg-white/5" />
+          <div className="relative flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-200 sm:text-xs">Staff</p>
+              <h1 className="mt-0.5 text-2xl font-semibold sm:text-3xl">{activeTab.label}</h1>
+              <p className="mt-1 text-sm leading-snug text-teal-100 sm:text-base">{activeTab.text}</p>
+            </div>
+            <button
+              type="button"
+              onClick={load}
+              disabled={loading}
+              aria-label="Refresh data"
+              className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25 transition hover:bg-white/25 disabled:opacity-60 md:hidden"
+            >
+              <FaSyncAlt className={`text-sm ${loading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+        </header>
+
+        {tab === "orders" && (
+          <>
+            {/* controls */}
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex sm:flex-wrap sm:items-end sm:justify-between sm:gap-4 sm:space-y-0 sm:p-5">
+              <div className="space-y-3 sm:flex sm:flex-wrap sm:items-end sm:gap-4 sm:space-y-0">
+                <div>
+                  <label htmlFor="staff-date" className="mb-1.5 block text-sm font-medium text-slate-700 sm:text-base">
+                    Select date
+                  </label>
+                  <div className="relative">
+                    <FaRegCalendarAlt className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
+                    <input
+                      id="staff-date"
+                      type="date"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-base font-medium text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15 sm:w-auto"
+                    />
+                  </div>
+                  {date && <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">{longDate(date)}</p>}
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <FaSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search name, phone, address"
+                    className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-4 text-base focus:border-teal-600 focus:outline-none focus:ring-4 focus:ring-teal-600/15"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                <Btn variant="dark" onClick={onPrint} disabled={dayOrders.length === 0}>
+                  <FaPrint className="text-sm" /> Print
+                </Btn>
+                <Btn onClick={onPDF} disabled={dayOrders.length === 0}>
+                  <FaFilePdf className="text-sm" /> <span className="sm:hidden">PDF</span>
+                  <span className="hidden sm:inline">Download PDF</span>
+                </Btn>
+              </div>
+            </section>
+
+            {/* stats */}
+            <section className="grid grid-cols-4 gap-2 sm:gap-3">
+              <Stat label="Orders" value={dayOrders.length} Icon={FaClipboardList} tone="bg-teal-800 text-white" iconTone="bg-white/15 text-white" />
+              <Stat label="Breakfast" value={totals.breakfast} Icon={FaCoffee} tone="bg-amber-50 text-slate-900" iconTone="bg-amber-100 text-amber-700" />
+              <Stat label="Lunch" value={totals.lunch} Icon={FaSun} tone="bg-sky-50 text-slate-900" iconTone="bg-sky-100 text-sky-700" />
+              <Stat label="Dinner" value={totals.dinner} Icon={FaMoon} tone="bg-indigo-50 text-slate-900" iconTone="bg-indigo-100 text-indigo-700" />
+            </section>
+
+            {loading ? (
+              <div className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-500">
+                Loading…
+              </div>
+            ) : (
+              <OrdersView rows={dayOrders} showDate={false} emptyText="No orders on this date." />
+            )}
+          </>
+        )}
+
+        {tab === "customers" &&
+          (loading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-500">
+              Loading…
+            </div>
+          ) : (
+            <CustomersView customers={customers} orders={orders} />
+          ))}
+      </main>
+
+      {/* ================= MOBILE: bottom navigation ================= */}
+      <BottomNav tab={tab} counts={counts} onSelect={switchTab} />
     </div>
   );
 }
