@@ -6,6 +6,7 @@ import { buildReportHTML, downloadReportPDF, printReport, sumMeals, todayInput }
 import { hasLocation } from "../assets/utils/delivery";
 import { LocationPanel } from "../components/DeliveryLocation";
 import { OrderLocations, groupsText } from "../components/OrderLocations";
+import { ExtraPicker, ExtrasSummary, OrderExtras, buildExtras, extrasText, useExtraItems } from "../components/Extras";
 import { PRICE, normalCost } from "../assets/utils/pricing";
 
 const formatINR = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
@@ -68,6 +69,9 @@ const MEALS = [
   { key: "dinnerCount", label: "Dinner", emoji: "🌙", on: "bg-indigo-100 text-indigo-900", dot: "bg-indigo-400", ring: "ring-indigo-400", card: "bg-indigo-50", short: "D" },
 ];
 
+const mealId = (m) => m.key.replace("Count", "");
+const NO_SNAPS = {};
+
 const th = "px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500";
 const td = "px-4 py-3 text-base text-slate-700";
 const inputCls =
@@ -100,6 +104,7 @@ const ICONS = {
   chevronLeft: <path d="m15 18-6-6 6-6" />,
   chevronRight: <path d="m9 18 6-6-6-6" />,
   dashboard: (<><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>),
+  tag: (<><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1" /></>),
 };
 
 function Icon({ name, className = "h-4 w-4" }) {
@@ -175,22 +180,26 @@ function StatusBadge({ status }) {
   );
 }
 
+/* B / L / D chips, with the special extras of the order underneath */
 function MealChips({ order }) {
   return (
-    <div className="inline-flex items-center gap-1">
-      {MEALS.map((m) => {
-        const n = Number(order[m.key] || 0);
-        return (
-          <span
-            key={m.key}
-            title={`${m.label}: ${n}`}
-            className={`inline-flex min-w-[3.25rem] items-center justify-center gap-1 rounded-md px-1.5 py-1 text-sm font-medium tabular-nums ${n > 0 ? m.on : "bg-slate-100 text-slate-400"}`}
-          >
-            <span className="opacity-70">{m.short}</span>
-            {n}
-          </span>
-        );
-      })}
+    <div className="space-y-1.5">
+      <div className="inline-flex items-center gap-1">
+        {MEALS.map((m) => {
+          const n = Number(order[m.key] || 0);
+          return (
+            <span
+              key={m.key}
+              title={`${m.label}: ${n}`}
+              className={`inline-flex min-w-[3.25rem] items-center justify-center gap-1 rounded-md px-1.5 py-1 text-sm font-medium tabular-nums ${n > 0 ? m.on : "bg-slate-100 text-slate-400"}`}
+            >
+              <span className="opacity-70">{m.short}</span>
+              {n}
+            </span>
+          );
+        })}
+      </div>
+      <OrderExtras order={order} empty={null} />
     </div>
   );
 }
@@ -575,9 +584,16 @@ const formFromOrder = (o) => ({
   dinnerCount: Number(o?.dinnerCount || 0),
 });
 
-/** Live price of the day: shows which combo price is applied. */
-function PriceSummary({ form, previous = null }) {
-  const { total, sets, pairs } = dayBreakdown(form.breakfastCount, form.lunchCount, form.dinnerCount);
+/* extras of an order that still count: a meal that is no longer ordered drops its extras */
+const extrasSum = (order, f) =>
+  (order?.extras || [])
+    .filter((e) => Number(f[`${e.meal}Count`]) > 0)
+    .reduce((t, e) => t + Number(e.price || 0) * Number(e.qty || 0), 0);
+
+/** Live price of the day: shows which combo price is applied. extra = special extras cost. */
+function PriceSummary({ form, previous = null, extra = 0 }) {
+  const { total: dayTotal, sets, pairs } = dayBreakdown(form.breakfastCount, form.lunchCount, form.dinnerCount);
+  const total = dayTotal + extra;
   const meals = form.breakfastCount + form.lunchCount + form.dinnerCount;
 
   let note = `Any 2 meals ${formatINR(TWO_MEAL_COMBO)} · all 3 meals ${formatINR(FULL_DAY_COMBO)}`;
@@ -599,6 +615,7 @@ function PriceSummary({ form, previous = null }) {
           Total amount · {meals} {meals === 1 ? "meal" : "meals"}
         </p>
         <p className={`mt-0.5 text-sm ${noteCls}`}>{note}</p>
+        {extra > 0 && <p className="mt-0.5 text-sm font-semibold text-orange-700">+ Special extras {formatINR(extra)}</p>}
       </div>
       <div className="flex-none text-right">
         <p className="text-3xl font-bold tabular-nums text-teal-900">{formatINR(total)}</p>
@@ -779,6 +796,16 @@ function EditOrderModal({ open, order, onClose, onSave }) {
           </div>
         </div>
 
+        {(order?.extras || []).length > 0 && (
+          <div className="rounded-2xl border border-orange-200 bg-orange-50/50 p-4">
+            <p className="mb-2 text-sm font-semibold text-orange-800">Special extras on this order</p>
+            <OrderExtras order={order} empty={null} />
+            <p className="mt-2 text-sm text-slate-500">
+              They stay on the order. If a meal is set to 0, its extras are removed and refunded.
+            </p>
+          </div>
+        )}
+
         <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
           <div>
             <p className="text-sm text-slate-500">Total meals</p>
@@ -795,7 +822,11 @@ function EditOrderModal({ open, order, onClose, onSave }) {
 
         <PriceSummary
           form={form}
-          previous={dayBreakdown(initial.breakfastCount, initial.lunchCount, initial.dinnerCount).total}
+          extra={extrasSum(order, form)}
+          previous={
+            dayBreakdown(initial.breakfastCount, initial.lunchCount, initial.dinnerCount).total +
+            extrasSum(order, initial)
+          }
         />
       </form>
     </Modal>
@@ -952,7 +983,7 @@ function CustomerDetailsModal({ open, customer, orders, payments, onClose, onSav
                     <tr>
                       <th className={th}>Service</th>
                       <th className={th}>Date</th>
-                      <th className={th}>Meals (B / L / D)</th>
+                      <th className={th}>Meals &amp; extras</th>
                       <th className={th}>Delivery location</th>
                       <th className={`${th} text-right`}>Total</th>
                     </tr>
@@ -1126,19 +1157,34 @@ function AddOrderModal({ open, onClose, onSave, customers }) {
   const blank = () => ({ customer: "", date: todayInput(), breakfastCount: 0, lunchCount: 0, dinnerCount: 0 });
   const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
+  const [extraQty, setExtraQty] = useState({});
+  const { items: extraItems, loading: extrasLoading } = useExtraItems(open);
 
   useEffect(() => {
-    if (open) setForm(blank());
+    if (open) {
+      setForm(blank());
+      setExtraQty({});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const total = form.breakfastCount + form.lunchCount + form.dinnerCount;
+  const activeMeals = MEALS.filter((m) => form[m.key] > 0).map(mealId);
+  const { lines: extraLines, cost: extrasCost } = buildExtras({
+    items: extraItems,
+    snaps: NO_SNAPS,
+    qty: extraQty,
+    activeMeals,
+  });
+
+  const changeExtra = (key, delta) =>
+    setExtraQty((q) => ({ ...q, [key]: Math.max(0, Math.min(20, (q[key] || 0) + delta)) }));
 
   const submit = async (e) => {
     e.preventDefault();
     if (total === 0) return toast.error("Add at least one meal");
     setSaving(true);
-    const ok = await onSave(form);
+    const ok = await onSave({ ...form, extras: extraLines });
     setSaving(false);
     if (ok) onClose();
   };
@@ -1182,7 +1228,14 @@ function AddOrderModal({ open, onClose, onSave, customers }) {
             />
           ))}
         </div>
-        <PriceSummary form={form} />
+        <ExtraPicker
+          items={extraItems}
+          loading={extrasLoading}
+          qty={extraQty}
+          activeMeals={activeMeals}
+          onChange={changeExtra}
+        />
+        <PriceSummary form={form} extra={extrasCost} />
       </form>
     </Modal>
   );
@@ -1247,12 +1300,138 @@ function AddPaymentModal({ open, onClose, onSave, customers }) {
   );
 }
 
-const ENDPOINTS = { payments: "/payments", orders: "/orders", customers: "/customers" };
+/* ------------------------------------------------------------------ */
+/*  Extra items: add / edit modal                                      */
+/* ------------------------------------------------------------------ */
+
+const EMPTY_EXTRA = { name: "", price: "", meals: ["lunch"], active: true };
+
+function ExtraFormModal({ open, item, onClose, onSave }) {
+  const [form, setForm] = useState(EMPTY_EXTRA);
+  const [saving, setSaving] = useState(false);
+  const editing = Boolean(item);
+
+  useEffect(() => {
+    if (!open) return;
+    setForm(
+      item
+        ? { name: item.name, price: String(item.price), meals: [...item.meals], active: item.active !== false }
+        : EMPTY_EXTRA
+    );
+  }, [open, item]);
+
+  const toggleMeal = (id) =>
+    setForm((f) => ({
+      ...f,
+      meals: f.meals.includes(id) ? f.meals.filter((m) => m !== id) : [...f.meals, id],
+    }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const price = Number(form.price);
+    if (!form.name.trim()) return toast.error("Enter the item name");
+    if (!Number.isFinite(price) || price < 0 || form.price === "") return toast.error("Enter a valid price");
+    if (form.meals.length === 0) return toast.error("Choose at least one meal");
+    setSaving(true);
+    const ok = await onSave(item?._id || null, { ...form, name: form.name.trim(), price });
+    setSaving(false);
+    if (ok) onClose();
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      busy={saving}
+      title={editing ? "Edit extra item" : "Add extra item"}
+      description="Customers can add these on top of their meals."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" form="extra-item-form" loading={saving}>
+            <Icon name={editing ? "check" : "plus"} />
+            {editing ? "Save changes" : "Add item"}
+          </Button>
+        </>
+      }
+    >
+      <form id="extra-item-form" onSubmit={submit} className="space-y-5 px-5 py-5">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="sm:col-span-2">
+            <Field label="Item name" htmlFor="ex-name">
+              <input
+                id="ex-name"
+                required
+                maxLength={60}
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                className={inputCls}
+                placeholder="e.g. Boiled egg"
+              />
+            </Field>
+          </div>
+          <Field label="Price (₹)" htmlFor="ex-price">
+            <input
+              id="ex-price"
+              type="number"
+              min="0"
+              required
+              value={form.price}
+              onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+              className={inputCls}
+              placeholder="15"
+            />
+          </Field>
+        </div>
+
+        <div>
+          <p className="mb-1.5 text-base font-medium text-slate-700">Available with</p>
+          <div className="grid grid-cols-3 gap-2">
+            {MEALS.map((m) => {
+              const id = mealId(m);
+              const on = form.meals.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => toggleMeal(id)}
+                  aria-pressed={on}
+                  className={`flex flex-col items-center gap-1 rounded-xl border-2 px-2 py-3 text-base font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                    on ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-200 bg-white text-slate-500 hover:border-slate-300"
+                  }`}
+                >
+                  <span className="text-2xl" aria-hidden="true">{m.emoji}</span>
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
+          <span>
+            <span className="block text-base font-medium text-slate-800">Visible to customers</span>
+            <span className="block text-sm text-slate-500">Turn off to hide it without deleting.</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={form.active}
+            onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))}
+            className="h-5 w-5 accent-teal-700"
+          />
+        </label>
+      </form>
+    </Modal>
+  );
+}
+
+const ENDPOINTS = { payments: "/payments", orders: "/orders", customers: "/customers", extras: "/extras?all=1" };
 
 const TABS = [
   { id: "payments", label: "Payments", short: "Payments", icon: "card", search: "Search by customer or ID" },
   { id: "orders", label: "Orders", short: "Orders", icon: "receipt", search: "Search by service, customer or date" },
   { id: "customers", label: "Customers", short: "Customers", icon: "users", search: "Search by name, email or phone" },
+  { id: "extras", label: "Extra items", short: "Extras", icon: "tag", search: "Search extra items" },
   { id: "daily", label: "Total orders", short: "Daily", icon: "chart", search: "Search by customer or service" },
 ];
 
@@ -1260,6 +1439,7 @@ const ADD_BUTTONS = {
   payments: { label: "Add payment", kind: "addPayment" },
   orders: { label: "Add order", kind: "addOrder" },
   customers: { label: "Add customer", kind: "addCustomer" },
+  extras: { label: "Add extra item", kind: "extraForm" },
 };
 
 const PAYMENT_FILTERS = [
@@ -1466,7 +1646,7 @@ function BottomNav({ tabs, tab, pending, onSelect }) {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] backdrop-blur md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <div className="mx-auto grid max-w-md grid-cols-4 gap-1 px-2 py-1.5">
+      <div className="mx-auto grid max-w-md grid-cols-5 gap-1 px-2 py-1.5">
         {tabs.map((t) => {
           const active = tab === t.id;
           return (
@@ -1480,13 +1660,13 @@ function BottomNav({ tabs, tab, pending, onSelect }) {
               className="flex flex-col items-center gap-0.5 rounded-xl py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 active:scale-95"
             >
               <span
-                className={`relative flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 ${
+                className={`relative flex h-8 w-12 items-center justify-center rounded-full transition-all duration-200 ${
                   active ? "bg-teal-100 text-teal-800" : "text-slate-500"
                 }`}
               >
                 <Icon name={t.icon} className="h-5 w-5" />
                 {t.id === "payments" && pending > 0 && (
-                  <span className="absolute right-1.5 top-0 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+                  <span className="absolute right-0 top-0 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
                     {pending}
                   </span>
                 )}
@@ -1519,9 +1699,10 @@ export default function AdminDashboard() {
   const [payments, setPayments] = useState([]);
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
-  const [loading, setLoading] = useState({ payments: true, orders: true, customers: true });
+  const [extras, setExtras] = useState([]);
+  const [loading, setLoading] = useState({ payments: true, orders: true, customers: true, extras: true });
 
-  const setters = { payments: setPayments, orders: setOrders, customers: setCustomers };
+  const setters = { payments: setPayments, orders: setOrders, customers: setCustomers, extras: setExtras };
 
   const load = useCallback(async (key) => {
     setLoading((s) => ({ ...s, [key]: true }));
@@ -1578,6 +1759,21 @@ export default function AdminDashboard() {
       ["payments", "customers"]
     );
   };
+
+  /* extra items: create / update / hide / delete */
+  const saveExtra = (id, body) =>
+    mutate(
+      () => (id ? API.put(`/extras/${id}`, body) : API.post("/extras", body)),
+      id ? "Extra item updated" : "Extra item added",
+      ["extras"]
+    );
+  const toggleExtra = (x) =>
+    mutate(
+      () => API.put(`/extras/${x._id}`, { name: x.name, price: x.price, meals: x.meals, active: x.active === false }),
+      x.active === false ? "Visible to customers" : "Hidden from customers",
+      ["extras"]
+    );
+  const deleteExtra = (id) => mutate(() => API.delete(`/extras/${id}`), "Extra item deleted", ["extras"]);
 
   const [tab, setTab] = useState("payments");
   const [query, setQuery] = useState("");
@@ -1672,6 +1868,10 @@ export default function AdminDashboard() {
     () => customers.filter((c) => !q || includes(q, c.customerId, c.name, c.email, c.phone)),
     [customers, q]
   );
+  const filteredExtras = useMemo(
+    () => extras.filter((x) => !q || includes(q, x.name)),
+    [extras, q]
+  );
 
   const orderDates = useMemo(
     () => [...new Set(orders.map((o) => toDateInput(o.date)).filter(Boolean))].sort().reverse(),
@@ -1699,6 +1899,7 @@ export default function AdminDashboard() {
     payments: payments.length,
     orders: orders.length,
     customers: customers.length,
+    extras: extras.length,
     daily: orderDates.length,
   };
   const activeTab = TABS.find((t) => t.id === tab);
@@ -1724,6 +1925,12 @@ export default function AdminDashboard() {
     setDeleting(false);
     if (ok) closeModal();
   };
+  const confirmDeleteExtra = async () => {
+    setDeleting(true);
+    const ok = await deleteExtra(ui.item._id);
+    setDeleting(false);
+    if (ok) closeModal();
+  };
 
   const orderReport = (list, title, subtitle) => {
     const s = sumMeals(list);
@@ -1739,10 +1946,11 @@ export default function AdminDashboard() {
         { label: "Breakfast", num: true, get: (o) => o.breakfastCount || 0 },
         { label: "Lunch", num: true, get: (o) => o.lunchCount || 0 },
         { label: "Dinner", num: true, get: (o) => o.dinnerCount || 0 },
+        { label: "Extras", get: (o) => extrasText(o) || "—" },
         { label: "Total", num: true, get: (o) => formatINR(o.totalCost) },
       ],
       rows: list,
-      totals: ["Total", "", "", "", "", s.breakfast, s.lunch, s.dinner, formatINR(s.amount)],
+      totals: ["Total", "", "", "", "", s.breakfast, s.lunch, s.dinner, "", formatINR(s.amount)],
     });
   };
 
@@ -1849,7 +2057,7 @@ export default function AdminDashboard() {
           <th className={th}>Service</th>
           <th className={th}>Date</th>
           <th className={th}>Customer</th>
-          <th className={th}>Meals (B / L / D)</th>
+          <th className={th}>Meals &amp; extras</th>
           <th className={th}>Delivery location</th>
           <th className={th}>Total</th>
           <th className={`${th} text-right`}>Actions</th>
@@ -1933,6 +2141,72 @@ export default function AdminDashboard() {
     </TableShell>
   );
 
+  const extrasTable = loading.extras ? (
+    <TableSkeleton cols={5} />
+  ) : extras.length === 0 ? (
+    <EmptyState
+      title="No extra items yet"
+      text="Add items like boiled egg or fish curry that customers can pick with their meals."
+      action={<Button size="sm" onClick={() => openModal("extraForm", null)}><Icon name="plus" />Add extra item</Button>}
+    />
+  ) : filteredExtras.length === 0 ? (
+    noResults
+  ) : (
+    <TableShell>
+      <thead className="bg-slate-50">
+        <tr>
+          <th className={th}>Item</th>
+          <th className={th}>Price</th>
+          <th className={th}>Available with</th>
+          <th className={th}>Visibility</th>
+          <th className={`${th} text-right`}>Actions</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100">
+        {filteredExtras.map((x) => {
+          const visible = x.active !== false;
+          return (
+            <tr key={x._id} className="hover:bg-slate-50/70">
+              <td className={`${td} font-medium text-slate-900`}>{x.name}</td>
+              <td className={`${td} font-medium tabular-nums text-slate-900`}>{formatINR(x.price)}</td>
+              <td className={td}>
+                <div className="flex flex-wrap gap-1.5">
+                  {MEALS.filter((m) => x.meals.includes(mealId(m))).map((m) => (
+                    <span key={m.key} className={`rounded-md px-2 py-1 text-sm font-medium ${m.on}`}>
+                      {m.emoji} {m.label}
+                    </span>
+                  ))}
+                </div>
+              </td>
+              <td className={td}>
+                <button
+                  type="button"
+                  onClick={() => toggleExtra(x)}
+                  aria-pressed={visible}
+                  title={visible ? "Click to hide from customers" : "Click to show to customers"}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium ring-1 ring-inset transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                    visible
+                      ? "bg-emerald-50 text-emerald-800 ring-emerald-200 hover:bg-emerald-100"
+                      : "bg-slate-100 text-slate-600 ring-slate-200 hover:bg-slate-200"
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${visible ? "bg-emerald-500" : "bg-slate-400"}`} />
+                  {visible ? "Visible" : "Hidden"}
+                </button>
+              </td>
+              <td className={`${td} text-right`}>
+                <div className="inline-flex gap-1">
+                  <IconButton icon="edit" label="Edit item" onClick={() => openModal("extraForm", x)} />
+                  <IconButton icon="trash" label="Delete item" tone="danger" onClick={() => openModal("deleteExtra", x)} />
+                </div>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </TableShell>
+  );
+
   const dailyView = (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -1987,6 +2261,8 @@ export default function AdminDashboard() {
         <StatCard label="🌙 Dinner" value={dayTotals.dinner} tone="bg-indigo-50" />
       </div>
 
+      <ExtrasSummary orders={dayOrders} />
+
       {loading.orders ? (
         <TableSkeleton cols={5} />
       ) : dayOrders.length === 0 ? (
@@ -1997,7 +2273,7 @@ export default function AdminDashboard() {
             <tr>
               <th className={th}>Service</th>
               <th className={th}>Customer</th>
-              <th className={th}>Meals (B / L / D)</th>
+              <th className={th}>Meals &amp; extras</th>
               <th className={th}>Delivery location</th>
               <th className={`${th} text-right`}>Total</th>
             </tr>
@@ -2058,7 +2334,9 @@ export default function AdminDashboard() {
               <p className="text-xs font-semibold uppercase tracking-wider text-teal-200">Admin dashboard</p>
               <h1 className="mt-0.5 text-3xl font-semibold">{activeTab.label}</h1>
               <p className="mt-1 text-base text-teal-100">
-                Review payments, manage meal orders and keep an eye on customer balances.
+                {tab === "extras"
+                  ? "Manage special items like boiled egg, fish curry and chicken curry."
+                  : "Review payments, manage meal orders and keep an eye on customer balances."}
               </p>
             </div>
             <Button variant="secondary" onClick={loadAll} loading={refreshing} className="md:hidden">
@@ -2123,6 +2401,7 @@ export default function AdminDashboard() {
             {tab === "payments" && paymentsTable}
             {tab === "orders" && ordersTable}
             {tab === "customers" && customersTable}
+            {tab === "extras" && extrasTable}
             {tab === "daily" && dailyView}
           </div>
         </section>
@@ -2166,6 +2445,12 @@ export default function AdminDashboard() {
       <AddCustomerModal open={ui.open && ui.kind === "addCustomer"} onClose={closeModal} onSave={addCustomer} />
       <AddOrderModal open={ui.open && ui.kind === "addOrder"} onClose={closeModal} onSave={addOrder} customers={customers} />
       <AddPaymentModal open={ui.open && ui.kind === "addPayment"} onClose={closeModal} onSave={addPayment} customers={customers} />
+      <ExtraFormModal
+        open={ui.open && ui.kind === "extraForm"}
+        item={ui.kind === "extraForm" ? ui.item : null}
+        onClose={closeModal}
+        onSave={saveExtra}
+      />
       <ConfirmDialog
         open={ui.open && ui.kind === "delete"}
         title="Delete this order?"
@@ -2177,6 +2462,19 @@ export default function AdminDashboard() {
         confirmLabel="Delete order"
         loading={deleting}
         onConfirm={confirmDelete}
+        onClose={closeModal}
+      />
+      <ConfirmDialog
+        open={ui.open && ui.kind === "deleteExtra"}
+        title="Delete this extra item?"
+        message={
+          ui.kind === "deleteExtra" && ui.item
+            ? `“${ui.item.name}” will be removed from the menu. Orders that already include it are not changed. You can also hide it instead.`
+            : ""
+        }
+        confirmLabel="Delete item"
+        loading={deleting}
+        onConfirm={confirmDeleteExtra}
         onClose={closeModal}
       />
     </div>
