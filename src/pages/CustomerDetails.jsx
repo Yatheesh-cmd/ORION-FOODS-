@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
-import { FaPlus, FaUser, FaCreditCard, FaWallet, FaCheckCircle, FaExclamationTriangle } from "react-icons/fa";
+import {
+  FaPlus,
+  FaUser,
+  FaCreditCard,
+  FaWallet,
+  FaCheckCircle,
+  FaExclamationTriangle,
+  FaShieldAlt,
+} from "react-icons/fa";
 import API from "../services/api";
 import PaymentModal from "../components/PaymentModal";
 import { MIN_BALANCE, formatINR } from "../assets/utils/pricing";
@@ -12,6 +20,13 @@ const STATUS_STYLE = {
   pending: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
 };
 
+const STATUS_DOT = {
+  confirmed: "bg-emerald-500",
+  rejected: "bg-red-500",
+  processing: "bg-amber-500",
+  pending: "bg-amber-500",
+};
+
 const formatDate = (value) => {
   if (!value) return "";
   const d = new Date(value);
@@ -21,12 +36,14 @@ const formatDate = (value) => {
 
 function Row({ icon: Icon, label, tone, children }) {
   return (
-    <li className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className={`flex h-10 w-10 flex-none items-center justify-center rounded-xl text-base ${tone}`}>
+    <li className="group flex items-center justify-between gap-4 px-5 py-4 transition-colors duration-200 hover:bg-emerald-50/40 sm:px-6">
+      <div className="flex min-w-0 items-center gap-3.5">
+        <span
+          className={`flex h-11 w-11 flex-none items-center justify-center rounded-2xl text-base transition-transform duration-200 group-hover:scale-105 ${tone}`}
+        >
           <Icon />
         </span>
-        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <p className="text-sm font-semibold text-slate-500">{label}</p>
       </div>
       <div className="min-w-0 text-right">{children}</div>
     </li>
@@ -59,10 +76,12 @@ export default function CustomerDetails() {
 
   if (!customer) {
     return (
-      <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
-        <div className="h-8 w-40 animate-pulse rounded-lg bg-slate-200" />
-        <div className="h-56 animate-pulse rounded-3xl bg-slate-200" />
-        <div className="h-64 animate-pulse rounded-3xl bg-slate-100" />
+      <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-emerald-50/70 to-slate-50">
+        <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
+          <div className="h-8 w-40 animate-pulse rounded-lg bg-emerald-100" />
+          <div className="h-60 animate-pulse rounded-[2rem] bg-emerald-100/80" />
+          <div className="h-64 animate-pulse rounded-3xl bg-slate-100" />
+        </div>
       </div>
     );
   }
@@ -74,62 +93,92 @@ export default function CustomerDetails() {
   const status = last?.status;
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-50">
+    <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-emerald-50/70 via-slate-50 to-slate-50">
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6 sm:py-10">
         {/* ============ TITLE ============ */}
-        <header>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">My Wallet</h1>
-          <p className="mt-1 text-sm text-slate-500">Your balance and payment status.</p>
+        <header className="flex items-center gap-3">
+          <span className="flex h-11 w-11 flex-none items-center justify-center rounded-2xl bg-emerald-600 text-lg text-white shadow-lg shadow-emerald-600/30">
+            <FaWallet />
+          </span>
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">My Wallet</h1>
+            <p className="text-sm text-slate-500">Your balance and payment status.</p>
+          </div>
         </header>
 
         {/* ============ BALANCE CARD ============ */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-800 p-6 text-white shadow-xl shadow-indigo-900/20 sm:p-8">
+        <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700 p-6 text-white shadow-2xl shadow-emerald-700/25 sm:p-8">
+          {/* soft decorative layers */}
           <span className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-white/10" />
-          <span className="pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-violet-400/20 blur-2xl" />
+          <span className="pointer-events-none absolute right-10 top-24 h-24 w-24 rounded-full bg-white/10" />
+          <span className="pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-teal-300/25 blur-3xl" />
+          <span className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.14)_1px,transparent_0)] [background-size:20px_20px]" />
 
           <div className="relative z-10">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-indigo-100">Current balance</p>
-                <p className="mt-1 truncate text-4xl font-extrabold tabular-nums sm:text-5xl">{formatINR(balance)}</p>
+                <p className="text-sm font-semibold text-emerald-50/90">Current balance</p>
+                <p className="mt-1 truncate text-4xl font-extrabold tabular-nums tracking-tight sm:text-5xl">
+                  {formatINR(balance)}
+                </p>
               </div>
-              <span className="flex h-12 w-12 flex-none items-center justify-center rounded-2xl bg-white/15 text-xl backdrop-blur">
+              <span className="flex h-12 w-12 flex-none items-center justify-center rounded-2xl bg-white/20 text-xl ring-1 ring-white/30 backdrop-blur">
                 <FaWallet />
               </span>
             </div>
 
             <span
-              className={`mt-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                lowBalance ? "bg-rose-500 text-white" : "bg-white/15 text-white"
+              className={`mt-4 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold backdrop-blur ${
+                lowBalance
+                  ? "bg-rose-500 text-white shadow-lg shadow-rose-900/20"
+                  : "bg-white/20 text-white ring-1 ring-white/30"
               }`}
             >
-              <span className={`h-1.5 w-1.5 rounded-full ${lowBalance ? "bg-white" : "bg-sky-300"}`} />
+              <span className="relative flex h-2 w-2">
+                <span
+                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
+                    lowBalance ? "bg-white" : "bg-lime-300"
+                  }`}
+                />
+                <span
+                  className={`relative inline-flex h-2 w-2 rounded-full ${lowBalance ? "bg-white" : "bg-lime-300"}`}
+                />
+              </span>
               {lowBalance ? "Low balance" : "Balance healthy"}
             </span>
 
-            <div className="mt-6">
-              <div className="h-2 overflow-hidden rounded-full bg-white/20">
+            <div className="mt-6 rounded-2xl bg-black/10 p-4 ring-1 ring-white/10 backdrop-blur-sm">
+              <div className="flex items-center justify-between text-xs font-semibold text-emerald-50">
+                <span>Minimum balance {formatINR(MIN_BALANCE)}</span>
+                <span className="tabular-nums">{pct}%</span>
+              </div>
+              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/20">
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${lowBalance ? "bg-rose-300" : "bg-sky-300"}`}
+                  className={`h-full rounded-full transition-all duration-700 ease-out ${
+                    lowBalance
+                      ? "bg-gradient-to-r from-rose-300 to-orange-300"
+                      : "bg-gradient-to-r from-lime-300 to-emerald-200"
+                  }`}
                   style={{ width: `${pct}%` }}
                 />
               </div>
-              <p className="mt-2 text-xs font-medium text-indigo-100">Minimum balance {formatINR(MIN_BALANCE)}</p>
             </div>
 
             <button
               onClick={() => setShowModal(true)}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold text-indigo-700 shadow-lg shadow-indigo-950/20 transition hover:bg-indigo-50 active:scale-95 sm:w-auto"
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-sm font-extrabold text-emerald-700 shadow-xl shadow-emerald-950/25 transition duration-200 hover:-translate-y-0.5 hover:bg-emerald-50 hover:shadow-2xl active:translate-y-0 active:scale-95 sm:w-auto"
             >
-              <FaPlus className="text-xs" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white">
+                <FaPlus />
+              </span>
               Add Payment
             </button>
           </div>
         </section>
 
         {lowBalance && (
-          <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-rose-700">
-            <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+          <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-gradient-to-r from-rose-50 to-white px-5 py-4 text-rose-700 shadow-sm">
+            <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-rose-100 text-rose-600">
               <FaExclamationTriangle />
             </span>
             <p className="text-sm font-semibold leading-relaxed">
@@ -139,34 +188,38 @@ export default function CustomerDetails() {
         )}
 
         {/* ============ ACCOUNT SUMMARY ============ */}
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <header className="border-b border-slate-100 px-5 py-4 sm:px-6">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Account summary</h2>
+        <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-lg shadow-slate-900/5">
+          <header className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-emerald-50/70 to-white px-5 py-4 sm:px-6">
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">Account summary</h2>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+              <FaShieldAlt className="text-[10px]" /> Secure
+            </span>
           </header>
 
           <ul className="divide-y divide-slate-100">
-            <Row icon={FaUser} label="Name" tone="bg-sky-50 text-sky-600">
+            <Row icon={FaUser} label="Name" tone="bg-emerald-50 text-emerald-600">
               <p className="truncate text-base font-bold text-slate-900">{customer.name}</p>
             </Row>
 
-            <Row icon={FaCreditCard} label="Total payments" tone="bg-violet-50 text-violet-600">
-              <p className="text-base font-bold tabular-nums text-slate-900">
+            <Row icon={FaCreditCard} label="Total payments" tone="bg-teal-50 text-teal-600">
+              <p className="text-base font-extrabold tabular-nums text-slate-900">
                 {formatINR(customer.totalPaymentsReceived)}
               </p>
             </Row>
 
-            <Row icon={FaCheckCircle} label="Payment status" tone="bg-indigo-50 text-indigo-600">
+            <Row icon={FaCheckCircle} label="Payment status" tone="bg-lime-50 text-lime-600">
               {status ? (
                 <>
                   <span
-                    className={`inline-block rounded-full px-3 py-1 text-xs font-bold capitalize ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold capitalize ${
                       STATUS_STYLE[status] || "bg-slate-100 text-slate-700 ring-1 ring-slate-200"
                     }`}
                   >
+                    <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[status] || "bg-slate-400"}`} />
                     {status}
                   </span>
                   {(last?.amount || last?.createdAt) && (
-                    <p className="mt-1 text-xs text-slate-400">
+                    <p className="mt-1 text-xs font-medium text-slate-400">
                       {last?.amount ? formatINR(last.amount) : ""}
                       {last?.amount && last?.createdAt ? " · " : ""}
                       {formatDate(last?.createdAt)}
