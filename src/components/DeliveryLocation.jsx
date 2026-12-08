@@ -11,10 +11,6 @@ import {
   FaExclamationTriangle,
   FaCheck,
   FaArrowLeft,
-  FaPlus,
-  FaMinus,
-  FaRegStickyNote,
-  FaCheckCircle,
 } from "react-icons/fa";
 import API from "../services/api";
 import { useBackClose } from "../assets/utils/backClose";
@@ -33,50 +29,11 @@ import {
 /* Map opens centred on the kitchen when nothing is saved and GPS is not used. */
 const DEFAULT_CENTER = [KITCHEN_LOCATION.lat, KITCHEN_LOCATION.lng];
 
-/* Clean, modern map tiles (OpenStreetMap data styled by CARTO) */
-const TILE_URL = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
-const TILE_OPTIONS = {
-  maxZoom: 19,
-  subdomains: "abcd",
-  detectRetina: true,
-  attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-};
-
-/* ---------- map styles (injected once) ---------- */
-const STYLE_ID = "orion-map-styles";
-if (typeof document !== "undefined" && !document.getElementById(STYLE_ID)) {
-  const style = document.createElement("style");
-  style.id = STYLE_ID;
-  style.textContent = `
-    .orion-pin { position: relative; width: 40px; height: 50px; }
-    .orion-pin svg { position: absolute; left: 3px; top: 0; filter: drop-shadow(0 5px 6px rgba(0,0,0,.35)); animation: orion-drop .45s cubic-bezier(.3,1.4,.5,1); }
-    .orion-pin-shadow { position: absolute; left: 12px; top: 41px; width: 16px; height: 6px; border-radius: 50%; background: rgba(0,0,0,.28); filter: blur(1.5px); }
-    .orion-pin-pulse { position: absolute; left: 12px; top: 36px; width: 16px; height: 16px; border-radius: 50%; background: rgba(239,68,68,.45); animation: orion-pulse 1.9s ease-out infinite; }
-    @keyframes orion-drop { 0% { transform: translateY(-18px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
-    @keyframes orion-pulse { 0% { transform: scale(.4); opacity: .7; } 100% { transform: scale(3.2); opacity: 0; } }
-    .orion-kitchen { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg,#fb923c,#ea580c); border: 3px solid #fff; box-shadow: 0 6px 14px rgba(234,88,12,.45); display: flex; align-items: center; justify-content: center; font-size: 17px; }
-    .orion-tip.leaflet-tooltip { background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; border-radius: 999px; font-weight: 800; font-size: 10px; padding: 2px 8px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
-    .orion-tip.leaflet-tooltip-bottom:before { display: none; }
-    .orion-map .leaflet-control-zoom { border: none !important; box-shadow: none !important; display: flex; flex-direction: column; gap: 6px; }
-    .orion-map .leaflet-control-zoom a { width: 36px; height: 36px; line-height: 36px; border-radius: 12px !important; border: none !important; background: #fff; color: #0f172a; font-weight: 800; box-shadow: 0 4px 14px rgba(15,23,42,.18); }
-    .orion-map .leaflet-control-attribution { font-size: 9px; background: rgba(255,255,255,.75); border-radius: 8px 0 0 0; }
-    .orion-map .leaflet-container { font-family: inherit; background: #eef2f7; }
-  `;
-  document.head.appendChild(style);
-}
-
 const PIN_ICON = L.divIcon({
   className: "",
-  html: `<div class="orion-pin"><span class="orion-pin-pulse"></span><span class="orion-pin-shadow"></span><svg width="34" height="44" viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="orionPinGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f87171"/><stop offset="1" stop-color="#dc2626"/></linearGradient></defs><path d="M12 0C5.4 0 0 5.2 0 11.7 0 20 12 32 12 32s12-12 12-20.3C24 5.2 18.6 0 12 0z" fill="url(#orionPinGrad)" stroke="#ffffff" stroke-width="1.5"/><circle cx="12" cy="11.5" r="4.5" fill="#ffffff"/></svg></div>`,
-  iconSize: [40, 50],
-  iconAnchor: [20, 44],
-});
-
-const KITCHEN_ICON = L.divIcon({
-  className: "",
-  html: `<div class="orion-kitchen">🍽️</div>`,
-  iconSize: [38, 38],
-  iconAnchor: [19, 19],
+  html: `<svg width="34" height="44" viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg"><path d="M12 0C5.4 0 0 5.2 0 11.7 0 20 12 32 12 32s12-12 12-20.3C24 5.2 18.6 0 12 0z" fill="#ef4444" stroke="#ffffff" stroke-width="1.5"/><circle cx="12" cy="11.5" r="4.5" fill="#ffffff"/></svg>`,
+  iconSize: [34, 44],
+  iconAnchor: [17, 44],
 });
 
 /* ---------- address (place name) from lat/lng, with caching so it shows instantly ---------- */
@@ -202,102 +159,40 @@ export function useLocationAddress(location) {
   return state;
 }
 
-/* ---------- small non-interactive map preview ---------- */
-export function MiniMap({ lat, lng, className = "h-32" }) {
-  const elRef = useRef(null);
-  const mapRef = useRef(null);
-  const markerRef = useRef(null);
-
-  useEffect(() => {
-    if (!elRef.current) return undefined;
-    const map = L.map(elRef.current, {
-      zoomControl: false,
-      attributionControl: false,
-      dragging: false,
-      scrollWheelZoom: false,
-      doubleClickZoom: false,
-      boxZoom: false,
-      keyboard: false,
-      touchZoom: false,
-    }).setView([lat, lng], 16);
-    L.tileLayer(TILE_URL, TILE_OPTIONS).addTo(map);
-    markerRef.current = L.marker([lat, lng], { icon: PIN_ICON, interactive: false }).addTo(map);
-    mapRef.current = map;
-    const t = setTimeout(() => map.invalidateSize(), 150);
-    return () => {
-      clearTimeout(t);
-      map.remove();
-      mapRef.current = null;
-      markerRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (!mapRef.current || !markerRef.current) return;
-    mapRef.current.setView([lat, lng], 16);
-    markerRef.current.setLatLng([lat, lng]);
-  }, [lat, lng]);
-
-  return (
-    <div className={`orion-map relative overflow-hidden rounded-xl ring-1 ring-slate-200 ${className}`}>
-      <div ref={elRef} style={{ position: "absolute", inset: 0, zIndex: 0 }} />
-      <div
-        className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-black/5"
-        style={{ zIndex: 400 }}
-      />
-      <span
-        className="pointer-events-none absolute bottom-0 right-0 rounded-tl-lg bg-white/80 px-1.5 py-0.5 text-[8px] text-slate-500"
-        style={{ zIndex: 450 }}
-      >
-        © OpenStreetMap · CARTO
-      </span>
-    </div>
-  );
-}
-
-export function LocationSummary({ location, showMap = false }) {
+export function LocationSummary({ location }) {
   const has = hasLocation(location);
   const { address, loading } = useLocationAddress(has ? location : null);
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
-      {has && showMap && <MiniMap lat={location.lat} lng={location.lng} className="h-28 rounded-none ring-0" />}
-      <div className="flex items-start gap-3 p-3">
-        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-sm text-white shadow-md shadow-orange-500/30">
-          <FaMapMarkerAlt />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Delivery location</p>
-          {has ? (
-            <>
-              {loading ? (
-                <p className="text-sm font-semibold text-slate-400">Finding address…</p>
-              ) : (
-                address && <p className="break-words text-sm font-bold leading-snug text-slate-800">{address}</p>
-              )}
-              {location.note && (
-                <p className="mt-0.5 flex items-start gap-1 break-words text-xs text-slate-600">
-                  <FaRegStickyNote className="mt-0.5 flex-none text-slate-400" />
-                  {location.note}
-                </p>
-              )}
-              <p className="mt-0.5 text-[11px] tabular-nums text-slate-400">
-                {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
-              </p>
-              <a
-                href={mapsLink(location.lat, location.lng)}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 transition hover:bg-sky-100"
-              >
-                Open in Maps <FaExternalLinkAlt className="text-[10px]" />
-              </a>
-            </>
-          ) : (
-            <p className="text-sm font-bold text-slate-500">No location set yet</p>
-          )}
-        </div>
+    <div className="flex items-start gap-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-100">
+      <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-white text-sm text-sky-600 shadow-sm">
+        <FaMapMarkerAlt />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Delivery location</p>
+        {has ? (
+          <>
+            {loading ? (
+              <p className="text-sm font-semibold text-slate-400">Finding address…</p>
+            ) : (
+              address && <p className="break-words text-sm font-bold text-slate-800">{address}</p>
+            )}
+            {location.note && <p className="break-words text-xs text-slate-600">{location.note}</p>}
+            <p className="text-[11px] tabular-nums text-slate-400">
+              {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+            </p>
+            <a
+              href={mapsLink(location.lat, location.lng)}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:underline"
+            >
+              Open in Maps <FaExternalLinkAlt className="text-[10px]" />
+            </a>
+          </>
+        ) : (
+          <p className="text-sm font-bold text-slate-500">No location set yet</p>
+        )}
       </div>
     </div>
   );
@@ -422,7 +317,7 @@ export function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClo
         color: "#0ea5e9",
         weight: 1,
         fillColor: "#0ea5e9",
-        fillOpacity: 0.14,
+        fillOpacity: 0.12,
         interactive: false,
       }).addTo(map);
       setAccuracy(acc);
@@ -441,7 +336,7 @@ export function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClo
       (pos) => {
         const { latitude, longitude, accuracy: acc } = pos.coords;
         place(latitude, longitude, true, Math.round(acc || 0));
-        if (mapRef.current) mapRef.current.setView([latitude, longitude], 16);
+        if (mapRef.current) mapRef.current.setView([latitude, longitude], 15);
         setLocating(false);
       },
       (err) => {
@@ -460,9 +355,11 @@ export function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClo
     if (!elRef.current) return undefined;
 
     const start = initial ? [initial.lat, initial.lng] : DEFAULT_CENTER;
-    const map = L.map(elRef.current, { zoomControl: false }).setView(start, initial ? 16 : 15);
-    L.control.zoom({ position: "bottomright" }).addTo(map);
-    L.tileLayer(TILE_URL, TILE_OPTIONS).addTo(map);
+    const map = L.map(elRef.current, { zoomControl: true }).setView(start, initial ? 15 : 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors",
+    }).addTo(map);
     mapRef.current = map;
 
     /* delivery area circle */
@@ -470,21 +367,19 @@ export function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClo
       radius: MAX_DELIVERY_KM * 1000,
       color: "#f97316",
       weight: 2,
-      dashArray: "8 8",
+      dashArray: "6 6",
       fillColor: "#f97316",
-      fillOpacity: 0.08,
+      fillOpacity: 0.05,
       interactive: false,
     }).addTo(map);
-
-    /* kitchen marker */
-    L.marker(DEFAULT_CENTER, { icon: KITCHEN_ICON, interactive: false, keyboard: false })
-      .addTo(map)
-      .bindTooltip("Our kitchen", {
-        permanent: true,
-        direction: "bottom",
-        offset: [0, 14],
-        className: "orion-tip",
-      });
+    L.circleMarker(DEFAULT_CENTER, {
+      radius: 7,
+      color: "#ffffff",
+      weight: 2,
+      fillColor: "#f97316",
+      fillOpacity: 1,
+      interactive: false,
+    }).addTo(map);
 
     map.on("click", (e) => place(e.latlng.lat, e.latlng.lng, false, 0));
 
@@ -575,122 +470,84 @@ export function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClo
   const lowAccuracy = accuracy != null && accuracy > LOW_ACCURACY_METERS;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-900/70 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:rounded-3xl">
+    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
+      <div className="flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:rounded-2xl">
         {/* header with back arrow */}
-        <div className="flex flex-none items-center gap-3 bg-gradient-to-r from-slate-900 to-slate-800 px-3 py-3 text-white">
+        <div className="flex flex-none items-center gap-3 border-b border-slate-200 px-3 py-3">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
             aria-label="Back"
-            className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-50"
+            className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-slate-100 text-slate-700 transition hover:bg-slate-200 disabled:opacity-50"
           >
             <FaArrowLeft />
           </button>
           <div className="min-w-0">
-            <h3 className="text-base font-extrabold leading-tight">Choose delivery location</h3>
-            <p className="text-[11px] leading-snug text-slate-300">
-              Tap the map or drag the pin · we deliver within {MAX_DELIVERY_KM} km of our kitchen
+            <h3 className="text-base font-extrabold leading-tight text-slate-900">Choose delivery location</h3>
+            <p className="text-xs text-slate-500">
+              Tap the map or drag the red pin. We deliver within {MAX_DELIVERY_KM} km of our kitchen (orange circle).
             </p>
           </div>
         </div>
 
         {/* map */}
-        <div className="orion-map relative min-h-[220px] flex-1 sm:h-[46dvh] sm:flex-none">
+        <div className="relative min-h-[220px] flex-1 sm:h-[46dvh] sm:flex-none">
           <div ref={elRef} style={{ position: "absolute", inset: 0, zIndex: 0 }} />
-
-          {/* floating address card */}
-          <div className="pointer-events-none absolute left-3 right-3 top-3" style={{ zIndex: 500 }}>
-            <div className="flex items-center gap-2.5 rounded-2xl bg-white/95 px-3 py-2.5 shadow-lg shadow-slate-900/15 ring-1 ring-slate-200 backdrop-blur">
-              <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-red-50 text-sm text-red-500">
-                <FaMapMarkerAlt />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Deliver to</p>
-                <p className="truncate text-xs font-bold text-slate-800">
-                  {!point
-                    ? "Tap the map to drop a pin"
-                    : pickAddress || "Finding address…"}
-                </p>
-              </div>
-            </div>
-          </div>
-
           {allowDetect && (
             <button
               type="button"
               onClick={locate}
               disabled={locating}
-              className="absolute bottom-4 left-3 inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-extrabold text-slate-800 shadow-lg shadow-slate-900/20 ring-1 ring-slate-200 transition hover:bg-slate-50 active:scale-95 disabled:opacity-60"
+              className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-lg ring-1 ring-slate-200 transition hover:bg-slate-50 disabled:opacity-60"
               style={{ zIndex: 500 }}
             >
-              <FaLocationArrow className={`text-sky-600 ${locating ? "animate-pulse" : ""}`} />
+              <FaLocationArrow className="text-sky-600" />
               {locating ? "Locating…" : "My location"}
             </button>
           )}
         </div>
 
-        {/* details + confirm (bottom sheet) */}
+        {/* details + confirm */}
         <div
-          className="relative -mt-4 max-h-[45dvh] flex-none space-y-3 overflow-y-auto rounded-t-3xl bg-white px-4 pt-4 shadow-[0_-10px_30px_rgba(15,23,42,0.12)]"
-          style={{ paddingBottom: "max(0.9rem, env(safe-area-inset-bottom))", zIndex: 600 }}
+          className="max-h-[45dvh] flex-none space-y-2 overflow-y-auto px-4 pt-3"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         >
-          <div className="mx-auto h-1 w-10 rounded-full bg-slate-200" />
-
-          {point ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {km != null &&
-                (tooFar ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-600 ring-1 ring-red-200">
-                    <FaExclamationTriangle /> {km.toFixed(2)} km · outside delivery area
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
-                    <FaCheckCircle /> {km.toFixed(2)} km from kitchen · deliverable
-                  </span>
-                ))}
-              {accuracy != null && (
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-bold ring-1 ${
-                    lowAccuracy
-                      ? "bg-amber-50 text-amber-700 ring-amber-200"
-                      : "bg-sky-50 text-sky-700 ring-sky-200"
-                  }`}
-                >
-                  GPS ±{accuracy} m{lowAccuracy ? " · drag the pin if it's off" : ""}
-                </span>
-              )}
-              <span className="ml-auto text-[11px] font-semibold tabular-nums text-slate-400">
-                {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold tabular-nums text-slate-700">
+              {point ? `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}` : "No pin placed yet"}
+            </span>
+            {accuracy != null && (
+              <span className={`font-semibold ${lowAccuracy ? "text-amber-600" : "text-emerald-600"}`}>
+                GPS ±{accuracy} m{lowAccuracy ? " · drag the pin if it's off" : ""}
               </span>
-            </div>
-          ) : (
-            <p className="text-center text-xs font-semibold text-slate-400">No pin placed yet</p>
-          )}
+            )}
+          </div>
 
-          {tooFar && (
-            <p className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
-              <FaExclamationTriangle className="mt-0.5 flex-none" />
-              {distanceMessage(km)}
-            </p>
-          )}
+          {pickAddress && <p className="break-words text-xs font-semibold text-slate-600">{pickAddress}</p>}
+
+          {km != null &&
+            (tooFar ? (
+              <p className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
+                <FaExclamationTriangle className="mt-0.5 flex-none" />
+                {distanceMessage(km)}
+              </p>
+            ) : (
+              <p className="text-xs font-semibold text-emerald-600">
+                {km.toFixed(2)} km from our kitchen · within delivery area
+              </p>
+            ))}
 
           <div>
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500">
-              Landmark / note (optional)
-            </label>
-            <div className="relative">
-              <FaRegStickyNote className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                maxLength={200}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g. Near the temple, 2nd floor"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none transition focus:border-orange-400 focus:bg-white focus:ring-4 focus:ring-orange-100"
-              />
-            </div>
+            <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">Landmark / note (optional)</label>
+            <input
+              type="text"
+              maxLength={200}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. Near the temple, 2nd floor"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
+            />
           </div>
 
           <div className="flex gap-2 pt-1">
@@ -698,7 +555,7 @@ export function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClo
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="flex-1 rounded-xl border border-slate-200 bg-white py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              className="flex-1 rounded-lg border border-slate-300 bg-white py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -706,7 +563,7 @@ export function MapPicker({ initial, initialNote, autoLocate, allowDetect, onClo
               type="button"
               onClick={confirm}
               disabled={saving || !point || tooFar}
-              className="inline-flex flex-[1.6] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/30 transition hover:from-emerald-600 hover:to-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <FaCheck />
               {saving ? "Saving…" : "Confirm location"}
@@ -726,85 +583,70 @@ export function LocationPanel({ location, onSave, allowDetect = true }) {
   const { address, loading: addressLoading } = useLocationAddress(has ? location : null);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      {has && <MiniMap lat={location.lat} lng={location.lng} className="h-36 rounded-none ring-0" />}
-
-      <div className="p-3.5">
-        <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-md shadow-orange-500/30">
-            <FaMapMarkerAlt />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Delivery location</p>
-            {has ? (
-              <>
-                {addressLoading ? (
-                  <p className="mt-0.5 text-sm font-semibold text-slate-400">Finding address…</p>
-                ) : address ? (
-                  <p className="mt-0.5 break-words text-sm font-bold leading-snug text-slate-900">{address}</p>
-                ) : (
-                  <p className="mt-0.5 text-sm font-bold text-slate-900">Pinned location</p>
-                )}
-                {location.note && (
-                  <p className="mt-1 flex items-start gap-1 break-words text-xs text-slate-600">
-                    <FaRegStickyNote className="mt-0.5 flex-none text-slate-400" />
-                    {location.note}
-                  </p>
-                )}
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  {typeof location.accuracy === "number" && (
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        lowAccuracy ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"
-                      }`}
-                    >
-                      GPS ±{location.accuracy} m{lowAccuracy ? " · low accuracy" : ""}
-                    </span>
-                  )}
-                  <span className="text-[11px] font-semibold tabular-nums text-slate-400">
-                    {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
-                  </span>
-                </div>
-                {location.updatedAt && (
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Updated {new Date(location.updatedAt).toLocaleString("en-IN")}
-                  </p>
-                )}
-                <a
-                  href={mapsLink(location.lat, location.lng)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 transition hover:bg-sky-100"
-                >
-                  Open in Maps <FaExternalLinkAlt className="text-[10px]" />
-                </a>
-              </>
-            ) : (
-              <p className="mt-0.5 text-sm text-slate-500">No location set yet. Pin your spot for doorstep delivery.</p>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-3.5 flex flex-wrap gap-2">
-          {allowDetect && (
-            <button
-              type="button"
-              onClick={() => setPicker({ auto: true })}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-bold text-white shadow-md shadow-slate-900/20 transition hover:bg-slate-700 active:scale-[0.98]"
-            >
-              <FaLocationArrow />
-              Use my current location
-            </button>
+    <div className="rounded-xl border border-slate-200 bg-white p-3">
+      <div className="flex items-start gap-3">
+        <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-sky-50 text-sky-600">
+          <FaMapMarkerAlt />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Delivery location</p>
+          {has ? (
+            <>
+              {addressLoading ? (
+                <p className="mt-0.5 text-sm font-semibold text-slate-400">Finding address…</p>
+              ) : address ? (
+                <p className="mt-0.5 break-words text-sm font-bold text-slate-900">{address}</p>
+              ) : (
+                <p className="mt-0.5 text-sm font-bold text-slate-900">Pinned location</p>
+              )}
+              <p className="mt-0.5 text-xs font-semibold tabular-nums text-slate-500">
+                {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+              </p>
+              {typeof location.accuracy === "number" && (
+                <p className={`text-xs font-semibold ${lowAccuracy ? "text-amber-600" : "text-emerald-600"}`}>
+                  GPS ±{location.accuracy} m{lowAccuracy ? " · low accuracy" : ""}
+                </p>
+              )}
+              {location.note && <p className="break-words text-xs text-slate-600">{location.note}</p>}
+              {location.updatedAt && (
+                <p className="text-[11px] text-slate-400">
+                  Updated {new Date(location.updatedAt).toLocaleString("en-IN")}
+                </p>
+              )}
+              <a
+                href={mapsLink(location.lat, location.lng)}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:underline"
+              >
+                Open in Maps <FaExternalLinkAlt className="text-[10px]" />
+              </a>
+            </>
+          ) : (
+            <p className="mt-0.5 text-sm text-slate-500">No location set yet</p>
           )}
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {allowDetect && (
           <button
             type="button"
-            onClick={() => setPicker({ auto: false })}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
+            onClick={() => setPicker({ auto: true })}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-slate-700"
           >
-            <FaPen />
-            {has ? "Edit on map" : "Choose on map"}
+            <FaLocationArrow />
+            Use my current location
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setPicker({ auto: false })}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+        >
+          <FaPen />
+          {has ? "Edit on map" : "Choose on map"}
+        </button>
       </div>
 
       {picker && (
@@ -837,7 +679,7 @@ export function DeliveryLocationCard({ delivery, showAlert = true }) {
     }
   };
 
-  if (loading) return <div className="h-40 animate-pulse rounded-2xl bg-slate-200/70" />;
+  if (loading) return <div className="h-20 animate-pulse rounded-xl bg-slate-200/70" />;
 
   return (
     <div className="space-y-2">
