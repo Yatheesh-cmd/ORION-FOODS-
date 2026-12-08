@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import API from "../services/api";
 import { PRICE, formatINR, normalCost } from "../assets/utils/pricing";
@@ -54,6 +54,8 @@ const COMBOS = [
   { label: "Breakfast + Lunch + Dinner", meals: ["breakfast", "lunch", "dinner"] },
 ];
 
+const STEP_LABEL = { meals: "Meals", extras: "Extras", delivery: "Delivery" };
+
 const emptyLocs = () => ({ breakfast: null, lunch: null, dinner: null });
 
 const defaultDate = () => {
@@ -87,6 +89,8 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   const [counts, setCounts] = useState(original);
   const [loading, setLoading] = useState(false);
   const [booked, setBooked] = useState(() => new Set());
+  const [step, setStep] = useState("meals");
+  const scrollRef = useRef(null);
 
   /* special extras (boiled egg, fish curry ...) */
   const { items: extraItems, loading: extrasLoading } = useExtraItems(true);
@@ -164,6 +168,23 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
     [counts]
   );
 
+  /* the Extras step only appears when some extra can be chosen for the ordered meals */
+  const hasExtras = useMemo(
+    () =>
+      activeMeals.some((meal) => extraItems.some((i) => i.active !== false && (i.meals || []).includes(meal))) ||
+      Object.keys(extraSnaps).some((k) => activeMeals.includes(k.split(":")[0])),
+    [activeMeals, extraItems, extraSnaps]
+  );
+
+  const steps = useMemo(() => ["meals", ...(hasExtras ? ["extras"] : []), "delivery"], [hasExtras]);
+  const stepIndex = Math.max(0, steps.indexOf(step));
+  const isLast = stepIndex === steps.length - 1;
+
+  /* every step starts at the top */
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [step]);
+
   const change = (meal, delta) => {
     if (!open(meal)) return toast.error(closedMessage(date, meal));
     setCounts((c) => ({ ...c, [meal]: Math.max(0, Math.min(20, c[meal] + delta)) }));
@@ -229,16 +250,31 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
   const twoMeal = pairs >= 1;
   const extra = totalAmount - (editing ? Number(order.totalCost || 0) : 0);
 
-  const handleSubmit = async () => {
-    if (blocked) return toast.error(pincodeMessage(delivery.pincode));
-    if (!date) return toast.error("Please select a date");
+  /* checks for the first step, run before moving on */
+  const validateMeals = () => {
+    if (blocked) return toast.error(pincodeMessage(delivery.pincode)), false;
+    if (!date) return toast.error("Please select a date"), false;
     if (dateTaken) {
-      return toast.error("You already have an order on this date. Please edit that order instead.");
+      return toast.error("You already have an order on this date. Please edit that order instead."), false;
     }
-    if (totalMeals === 0) return toast.error("Add at least one meal");
-
+    if (totalMeals === 0) return toast.error("Add at least one meal"), false;
     const touched = MEAL_KEYS.find((m) => counts[m] !== original[m] && !open(m));
-    if (touched) return toast.error(closedMessage(date, touched));
+    if (touched) return toast.error(closedMessage(date, touched)), false;
+    return true;
+  };
+
+  const goNext = () => {
+    if (step === "meals" && !validateMeals()) return;
+    setStep(steps[Math.min(stepIndex + 1, steps.length - 1)]);
+  };
+
+  const goBack = () => setStep(steps[Math.max(stepIndex - 1, 0)]);
+
+  const handleSubmit = async () => {
+    if (!validateMeals()) {
+      setStep("meals");
+      return;
+    }
 
     if (extra > 0 && Number(customer.currentBalance) - extra <= 0) {
       return toast.error("Not enough balance. Your balance must stay above ₹0. Please add a payment first.");
@@ -275,192 +311,229 @@ export default function OrderForm({ customer, order, onClose, onSuccess }) {
     }
   };
 
+  const nextDisabled = step === "meals" && (totalMeals === 0 || blocked || dateTaken);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm sm:p-4">
       <div className="flex max-h-[calc(100dvh-1rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-2rem)]">
-        {/* header */}
-        <div className="flex flex-none items-center justify-between bg-gradient-to-r from-orange-500 to-orange-600 px-4 py-2.5 text-white">
-          <div className="min-w-0">
-            <h2 className="text-base font-bold leading-tight">{editing ? "Edit Order" : "Add New Order"}</h2>
-            <p className="truncate text-[11px] text-orange-100">
-              {editing ? `Service ${order.serviceId}` : "Choose date, meals and delivery spots"}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-white/20 text-xl leading-none transition hover:bg-white/30"
-            aria-label="Close"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 pb-2 pt-2.5">
-          {/* date */}
-          <div>
-            <label htmlFor="order-date" className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-slate-500">
-              Order Date
-            </label>
-            <input
-              id="order-date"
-              type="date"
-              value={date}
-              min={addDays(todayIST(), 1)}
-              disabled={editing}
-              onChange={(e) => changeDate(e.target.value)}
-              className={`w-full rounded-lg border px-3 py-1.5 text-sm font-semibold text-gray-800 outline-none transition focus:ring-2 disabled:bg-slate-50 disabled:text-slate-500 ${
-                dateTaken
-                  ? "border-red-400 focus:border-red-500 focus:ring-red-100"
-                  : "border-gray-300 focus:border-orange-500 focus:ring-orange-200"
-              }`}
-            />
-            {dateTaken && (
-              <p className="mt-1 text-[11px] font-semibold leading-tight text-red-600">
-                You already have an order on this date. Edit that order instead, or choose another date.
+        {/* header + progress */}
+        <div className="flex-none bg-gradient-to-r from-orange-500 to-orange-600 px-4 pb-2.5 pt-2.5 text-white">
+          <div className="flex items-center justify-between">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold leading-tight">{editing ? "Edit Order" : "Add New Order"}</h2>
+              <p className="truncate text-[11px] text-orange-100">
+                Step {stepIndex + 1} of {steps.length} · {STEP_LABEL[step]}
+                {editing ? ` · Service ${order.serviceId}` : ""}
               </p>
-            )}
+            </div>
+            <button
+              onClick={onClose}
+              className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-white/20 text-xl leading-none transition hover:bg-white/30"
+              aria-label="Close"
+            >
+              ×
+            </button>
           </div>
-
-          {/* pincode block only */}
-          {blocked && (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
-              {pincodeMessage(delivery.pincode)}
-            </p>
-          )}
-
-          {/* combos */}
-          <div className="grid grid-cols-3 gap-1.5">
-            {COMBOS.map((c) => (
-              <button
-                key={c.label}
-                type="button"
-                onClick={() => pickCombo(c.meals)}
-                className="rounded-lg border border-orange-300 bg-orange-50 px-1 py-1.5 text-[10px] font-bold leading-tight text-orange-700 transition hover:bg-orange-100 active:scale-95"
-              >
-                {c.label}
-              </button>
+          <div className="mt-2 flex gap-1.5" aria-hidden="true">
+            {steps.map((s, i) => (
+              <span
+                key={s}
+                className={`h-1 flex-1 rounded-full transition-colors ${i <= stepIndex ? "bg-white" : "bg-white/30"}`}
+              />
             ))}
           </div>
+        </div>
 
-          {/* meals */}
-          <div className="space-y-1.5">
-            {MEALS.map((m) => {
-              const isOpen = open(m.key);
-              const active = counts[m.key] > 0;
-              return (
-                <div
-                  key={m.key}
-                  className={`flex items-center justify-between rounded-xl border bg-white px-2.5 py-1.5 shadow-sm transition ${
-                    active ? `ring-2 ${m.ring} border-transparent shadow-md` : "border-gray-200"
-                  } ${isOpen ? "" : "opacity-60"}`}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-gradient-to-br text-xl ${m.tile}`}
+        {/* step content */}
+        <div ref={scrollRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 pb-2 pt-2.5">
+          {step === "meals" && (
+            <>
+              {/* date */}
+              <div>
+                <label htmlFor="order-date" className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  Order Date
+                </label>
+                <input
+                  id="order-date"
+                  type="date"
+                  value={date}
+                  min={addDays(todayIST(), 1)}
+                  disabled={editing}
+                  onChange={(e) => changeDate(e.target.value)}
+                  className={`w-full rounded-lg border px-3 py-1.5 text-sm font-semibold text-gray-800 outline-none transition focus:ring-2 disabled:bg-slate-50 disabled:text-slate-500 ${
+                    dateTaken
+                      ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+                      : "border-gray-300 focus:border-orange-500 focus:ring-orange-200"
+                  }`}
+                />
+                {dateTaken && (
+                  <p className="mt-1 text-[11px] font-semibold leading-tight text-red-600">
+                    You already have an order on this date. Edit that order instead, or choose another date.
+                  </p>
+                )}
+              </div>
+
+              {/* pincode block only */}
+              {blocked && (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
+                  {pincodeMessage(delivery.pincode)}
+                </p>
+              )}
+
+              {/* combos */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {COMBOS.map((c) => (
+                  <button
+                    key={c.label}
+                    type="button"
+                    onClick={() => pickCombo(c.meals)}
+                    className="rounded-lg border border-orange-300 bg-orange-50 px-1 py-1.5 text-[10px] font-bold leading-tight text-orange-700 transition hover:bg-orange-100 active:scale-95"
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* meals */}
+              <div className="space-y-1.5">
+                {MEALS.map((m) => {
+                  const isOpen = open(m.key);
+                  const active = counts[m.key] > 0;
+                  return (
+                    <div
+                      key={m.key}
+                      className={`flex items-center justify-between rounded-xl border bg-white px-2.5 py-1.5 shadow-sm transition ${
+                        active ? `ring-2 ${m.ring} border-transparent shadow-md` : "border-gray-200"
+                      } ${isOpen ? "" : "opacity-60"}`}
                     >
-                      {m.icon}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold leading-tight text-gray-800">{MEAL_LABEL[m.key]}</p>
-                      <p className="truncate text-[11px] leading-tight text-gray-500">
-                        <span className="font-semibold text-orange-600">{formatINR(PRICE[m.key])} each</span> ·{" "}
-                        {isOpen ? (
-                          <>closes {openUntil(date, m.key)}</>
-                        ) : (
-                          <span className="font-semibold text-red-600">Closed</span>
-                        )}
-                      </p>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-gradient-to-br text-xl ${m.tile}`}
+                        >
+                          {m.icon}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold leading-tight text-gray-800">{MEAL_LABEL[m.key]}</p>
+                          <p className="truncate text-[11px] leading-tight text-gray-500">
+                            <span className="font-semibold text-orange-600">{formatINR(PRICE[m.key])} each</span> ·{" "}
+                            {isOpen ? (
+                              <>closes {openUntil(date, m.key)}</>
+                            ) : (
+                              <span className="font-semibold text-red-600">Closed</span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => change(m.key, -1)}
+                          disabled={counts[m.key] === 0}
+                          aria-label={`Remove ${MEAL_LABEL[m.key]}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-full border border-gray-300 text-base font-bold text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          −
+                        </button>
+                        <span className="w-5 text-center text-base font-bold tabular-nums text-gray-800">
+                          {counts[m.key]}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => change(m.key, 1)}
+                          aria-label={`Add ${MEAL_LABEL[m.key]}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-500 text-base font-bold text-white transition hover:bg-orange-600 active:scale-95"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => change(m.key, -1)}
-                      disabled={counts[m.key] === 0}
-                      aria-label={`Remove ${MEAL_LABEL[m.key]}`}
-                      className="flex h-7 w-7 items-center justify-center rounded-full border border-gray-300 text-base font-bold text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      −
-                    </button>
-                    <span className="w-5 text-center text-base font-bold tabular-nums text-gray-800">
-                      {counts[m.key]}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => change(m.key, 1)}
-                      aria-label={`Add ${MEAL_LABEL[m.key]}`}
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-500 text-base font-bold text-white transition hover:bg-orange-600 active:scale-95"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+          {step === "extras" && (
+            <ExtraPicker
+              items={extraItems}
+              loading={extrasLoading}
+              snaps={extraSnaps}
+              qty={extraQty}
+              activeMeals={activeMeals}
+              isOpen={open}
+              onChange={changeExtra}
+            />
+          )}
+
+          {step === "delivery" && (
+            <MealLocationPicker
+              mode={locMode}
+              onModeChange={setLocMode}
+              locations={locations}
+              onChange={setLocations}
+              activeMeals={activeMeals}
+              defaultLocation={delivery.location}
+            />
+          )}
+        </div>
+
+        {/* total: always visible on every step */}
+        <div className="flex flex-none items-center justify-between border-t border-orange-100 bg-orange-50 px-3 py-1.5">
+          <div className="leading-tight">
+            <p className="text-[11px] text-gray-500">
+              {totalMeals} {totalMeals === 1 ? "meal" : "meals"}
+              {fullDay && (
+                <span className="ml-1 font-semibold text-emerald-600">· Full day {formatINR(FULL_DAY_COMBO)}</span>
+              )}
+              {twoMeal && (
+                <span className="ml-1 font-semibold text-emerald-600">· Two meal {formatINR(TWO_MEAL_COMBO)}</span>
+              )}
+              {extrasCost > 0 && (
+                <span className="ml-1 font-semibold text-orange-600">· Extras {formatINR(extrasCost)}</span>
+              )}
+            </p>
+            <p className="text-sm font-semibold text-gray-700">Total Amount</p>
           </div>
-
-          {/* special extras for the meals that are ordered */}
-          <ExtraPicker
-            items={extraItems}
-            loading={extrasLoading}
-            snaps={extraSnaps}
-            qty={extraQty}
-            activeMeals={activeMeals}
-            isOpen={open}
-            onChange={changeExtra}
-          />
-
-          {/* per-meal / same location */}
-          <MealLocationPicker
-            mode={locMode}
-            onModeChange={setLocMode}
-            locations={locations}
-            onChange={setLocations}
-            activeMeals={activeMeals}
-            defaultLocation={delivery.location}
-          />
-
-          {/* total */}
-          <div className="flex items-center justify-between rounded-lg bg-orange-50 px-3 py-1.5">
-            <div className="leading-tight">
-              <p className="text-[11px] text-gray-500">
-                {totalMeals} {totalMeals === 1 ? "meal" : "meals"}
-                {fullDay && (
-                  <span className="ml-1 font-semibold text-emerald-600">
-                    · Full day price {formatINR(FULL_DAY_COMBO)}
-                  </span>
-                )}
-                {twoMeal && (
-                  <span className="ml-1 font-semibold text-emerald-600">
-                    · Two meal price {formatINR(TWO_MEAL_COMBO)}
-                  </span>
-                )}
-                {extrasCost > 0 && (
-                  <span className="ml-1 font-semibold text-orange-600">· Extras {formatINR(extrasCost)}</span>
-                )}
-              </p>
-              <p className="text-sm font-semibold text-gray-700">Total Amount</p>
-            </div>
-            <span className="text-xl font-bold text-orange-600">{formatINR(totalAmount)}</span>
-          </div>
+          <span className="text-xl font-bold text-orange-600">{formatINR(totalAmount)}</span>
         </div>
 
         {/* footer */}
         <div className="flex flex-none gap-2 border-t border-slate-100 bg-white px-3 py-2.5">
-          <button
-            onClick={onClose}
-            className="flex-1 rounded-lg border border-gray-300 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-100"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleSubmit}
-            disabled={loading || totalMeals === 0 || blocked || dateTaken}
-            className="flex-1 rounded-lg bg-orange-500 py-2 text-sm font-semibold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {loading ? "Saving..." : editing ? "Save Changes" : "Place Order"}
-          </button>
+          {stepIndex === 0 ? (
+            <button
+              onClick={onClose}
+              className="flex-1 rounded-lg border border-gray-300 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-100"
+            >
+              Cancel
+            </button>
+          ) : (
+            <button
+              onClick={goBack}
+              disabled={loading}
+              className="flex-1 rounded-lg border border-gray-300 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 disabled:opacity-50"
+            >
+              ← Back
+            </button>
+          )}
+
+          {isLast ? (
+            <button
+              onClick={handleSubmit}
+              disabled={loading || totalMeals === 0 || blocked || dateTaken}
+              className="flex-1 rounded-lg bg-orange-500 py-2 text-sm font-semibold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading ? "Saving..." : editing ? "Save Changes" : "Place Order"}
+            </button>
+          ) : (
+            <button
+              onClick={goNext}
+              disabled={nextDisabled}
+              className="flex-1 rounded-lg bg-orange-500 py-2 text-sm font-semibold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Next →
+            </button>
+          )}
         </div>
       </div>
     </div>
