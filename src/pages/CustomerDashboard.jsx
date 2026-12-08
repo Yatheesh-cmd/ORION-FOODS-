@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
@@ -15,6 +15,8 @@ import {
   FaFileInvoice,
   FaTag,
   FaDrumstickBite,
+  FaChevronRight,
+  FaShoppingBag,
 } from "react-icons/fa";
 import API from "../services/api";
 import { PRICE, formatINR, normalCost } from "../assets/utils/pricing";
@@ -36,6 +38,19 @@ const longDate = (value) => {
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 };
+
+const dayParts = (value) => {
+  const d = new Date(value);
+  if (!value || Number.isNaN(d.getTime())) return { day: "—", month: "", year: "" };
+  return {
+    day: d.toLocaleDateString("en-IN", { day: "2-digit" }),
+    month: d.toLocaleDateString("en-IN", { month: "short" }),
+    year: d.getFullYear(),
+  };
+};
+
+const mealsIn = (o) =>
+  Number(o.breakfastCount || 0) + Number(o.lunchCount || 0) + Number(o.dinnerCount || 0);
 
 const MEAL_ROWS = [
   { key: "breakfast", count: "breakfastCount", label: "Breakfast", Icon: FaCoffee, tone: "bg-amber-100 text-amber-700" },
@@ -217,14 +232,26 @@ function OrderDetailsModal({ order, fallback, onClose }) {
   );
 }
 
-/* B / L / D count chips + special extras, shared by the table and the mobile cards */
+/* meal chips with icons + special extras */
 function MealChips({ order }) {
+  const items = MEAL_ROWS.filter((m) => Number(order[m.count] || 0) > 0);
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-        <span className="rounded-md bg-amber-100 px-2 py-1 text-amber-800">B {order.breakfastCount || 0}</span>
-        <span className="rounded-md bg-emerald-100 px-2 py-1 text-emerald-800">L {order.lunchCount || 0}</span>
-        <span className="rounded-md bg-indigo-100 px-2 py-1 text-indigo-800">D {order.dinnerCount || 0}</span>
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {items.length === 0 ? (
+          <span className="text-xs text-slate-400">No meals</span>
+        ) : (
+          items.map(({ key, count, label, Icon, tone }) => (
+            <span
+              key={key}
+              title={label}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${tone}`}
+            >
+              <Icon className="text-[11px]" />
+              {label} <span className="tabular-nums">× {order[count]}</span>
+            </span>
+          ))
+        )}
       </div>
       <OrderExtras order={order} empty={null} />
     </div>
@@ -236,109 +263,131 @@ function ViewButton({ onClick, className = "" }) {
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700 transition hover:bg-orange-100 active:scale-95 ${className}`}
+      className={`group/btn inline-flex items-center justify-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-md shadow-slate-900/15 transition hover:bg-orange-600 hover:shadow-orange-500/30 active:scale-95 ${className}`}
     >
-      <FaEye /> View
+      <FaEye /> View details
+      <FaChevronRight className="text-[9px] transition group-hover/btn:translate-x-0.5" />
     </button>
   );
 }
 
-/* ---------- recent orders: cards on mobile, table from sm up ---------- */
-function RecentOrders({ orders, loading, onView }) {
-  const th = "px-4 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500";
-  const td = "px-4 py-3.5 text-sm text-slate-700";
+function DateBadge({ value, highlight }) {
+  const { day, month, year } = dayParts(value);
+  return (
+    <div
+      className={`flex h-16 w-14 flex-none flex-col items-center justify-center rounded-2xl text-center sm:h-[72px] sm:w-16 ${
+        highlight
+          ? "bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-lg shadow-orange-500/30"
+          : "bg-slate-100 text-slate-700 ring-1 ring-slate-200"
+      }`}
+    >
+      <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">{month}</span>
+      <span className="text-2xl font-extrabold leading-none tabular-nums">{day}</span>
+      <span className="mt-0.5 text-[10px] font-semibold opacity-70">{year}</span>
+    </div>
+  );
+}
 
+function StatTile({ label, value, tone }) {
+  return (
+    <div className="rounded-2xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200">
+      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+      <p className={`mt-0.5 truncate text-lg font-extrabold tabular-nums sm:text-xl ${tone}`}>{value}</p>
+    </div>
+  );
+}
+
+/* ---------- recent orders: modern card list ---------- */
+function RecentOrders({ orders, loading, onView, stats }) {
   return (
     <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-      <header className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-4 sm:px-6">
-        <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-          <FaHistory className="text-orange-500" />
-          Recent orders
-        </h2>
-        <Link to="/services" className="flex-none text-sm font-semibold text-orange-600 hover:underline">
-          View all
+      <header className="flex items-center justify-between gap-3 px-4 pb-3 pt-5 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-orange-50 text-orange-500 ring-1 ring-orange-100">
+            <FaHistory />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-extrabold leading-tight text-slate-900">Recent orders</h2>
+            <p className="text-xs text-slate-500">Your latest meal orders</p>
+          </div>
+        </div>
+        <Link
+          to="/services"
+          className="inline-flex flex-none items-center gap-1.5 rounded-full bg-orange-50 px-3.5 py-1.5 text-xs font-bold text-orange-700 transition hover:bg-orange-100"
+        >
+          View all <FaArrowRight className="text-[10px]" />
         </Link>
       </header>
 
-      {loading ? (
-        <div className="space-y-3 p-4 sm:p-6">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-14 animate-pulse rounded-xl bg-slate-100" />
-          ))}
+      {!loading && stats.orders > 0 && (
+        <div className="grid grid-cols-3 gap-2.5 px-4 pb-4 sm:gap-3 sm:px-6">
+          <StatTile label="Orders" value={stats.orders} tone="text-slate-900" />
+          <StatTile label="Meals" value={stats.meals} tone="text-emerald-600" />
+          <StatTile label="Spent" value={formatINR(stats.spent)} tone="text-orange-600" />
         </div>
-      ) : orders.length === 0 ? (
-        <div className="px-6 py-14 text-center">
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-50 text-2xl text-orange-500">
-            <FaUtensils />
-          </span>
-          <p className="mt-3 font-semibold text-slate-800">No orders yet</p>
-          <p className="mt-1 text-sm text-slate-500">Place your first meal order to see it here.</p>
-          <Link
-            to="/services"
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-orange-500/25 transition hover:bg-orange-600"
-          >
-            Order now <FaArrowRight className="text-xs" />
-          </Link>
-        </div>
-      ) : (
-        <>
-          {/* MOBILE: one card per order */}
-          <ul className="divide-y divide-slate-100 sm:hidden">
-            {orders.map((o) => (
-              <li key={o._id} className="space-y-3 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-slate-900">{o.serviceId}</p>
+      )}
+
+      <div className="border-t border-slate-100 bg-slate-50/70 p-3 sm:p-5">
+        {loading ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-40 animate-pulse rounded-2xl bg-slate-200/70" />
+            ))}
+          </div>
+        ) : orders.length === 0 ? (
+          <div className="px-6 py-12 text-center">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-orange-100 to-orange-50 text-2xl text-orange-500 ring-1 ring-orange-100">
+              <FaShoppingBag />
+            </span>
+            <p className="mt-4 text-base font-bold text-slate-800">No orders yet</p>
+            <p className="mt-1 text-sm text-slate-500">Place your first meal order to see it here.</p>
+            <Link
+              to="/services"
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-orange-500 px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-orange-500/30 transition hover:bg-orange-600"
+            >
+              Order now <FaArrowRight className="text-xs" />
+            </Link>
+          </div>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {orders.map((o, i) => (
+              <li
+                key={o._id}
+                className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 transition duration-200 hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-xl hover:shadow-orange-500/10"
+              >
+                {i === 0 && (
+                  <span className="absolute right-0 top-0 rounded-bl-xl bg-emerald-500 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                    Latest
+                  </span>
+                )}
+
+                <div className="flex gap-3 sm:gap-4">
+                  <DateBadge value={o.date} highlight={i === 0} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate pr-12 text-sm font-extrabold text-slate-900">{o.serviceId}</p>
                     <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-slate-500">
                       <FaRegCalendarAlt className="text-orange-400" />
-                      {formatDate(o.date)}
+                      {mealsIn(o)} {mealsIn(o) === 1 ? "meal" : "meals"} · {formatDate(o.date)}
+                    </p>
+                    <p className="mt-1 text-xl font-extrabold tabular-nums text-orange-600">
+                      {formatINR(o.totalCost)}
                     </p>
                   </div>
-                  <p className="flex-none text-lg font-extrabold tabular-nums text-slate-900">
-                    {formatINR(o.totalCost)}
-                  </p>
                 </div>
 
-                <MealChips order={o} />
+                <div className="mt-3">
+                  <MealChips order={o} />
+                </div>
 
-                <ViewButton onClick={() => onView(o)} className="w-full py-2" />
+                <div className="mt-auto flex items-center justify-between gap-2 border-t border-dashed border-slate-200 pt-3">
+                  <span className="text-[11px] font-medium text-slate-400">Bill &amp; delivery inside</span>
+                  <ViewButton onClick={() => onView(o)} />
+                </div>
               </li>
             ))}
           </ul>
-
-          {/* TABLET / DESKTOP: table */}
-          <div className="hidden overflow-x-auto sm:block">
-            <table className="min-w-full divide-y divide-slate-100">
-              <thead className="bg-white">
-                <tr>
-                  <th className={th}>Service</th>
-                  <th className={th}>Date</th>
-                  <th className={th}>Meals &amp; extras</th>
-                  <th className={`${th} text-right`}>Total</th>
-                  <th className={`${th} text-center`}>Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {orders.map((o) => (
-                  <tr key={o._id} className="transition hover:bg-orange-50/40">
-                    <td className={`${td} whitespace-nowrap align-top font-semibold text-slate-900`}>{o.serviceId}</td>
-                    <td className={`${td} whitespace-nowrap align-top`}>{formatDate(o.date)}</td>
-                    <td className={`${td} align-top`}>
-                      <MealChips order={o} />
-                    </td>
-                    <td className={`${td} whitespace-nowrap text-right align-top font-extrabold tabular-nums text-slate-900`}>
-                      {formatINR(o.totalCost)}
-                    </td>
-                    <td className={`${td} text-center align-top`}>
-                      <ViewButton onClick={() => onView(o)} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+        )}
+      </div>
     </section>
   );
 }
@@ -374,6 +423,17 @@ export default function CustomerDashboard() {
     })();
   }, []);
 
+  const recent = useMemo(() => orders.slice(0, 5), [orders]);
+
+  const stats = useMemo(
+    () => ({
+      orders: recent.length,
+      meals: recent.reduce((t, o) => t + mealsIn(o), 0),
+      spent: recent.reduce((t, o) => t + Number(o.totalCost || 0), 0),
+    }),
+    [recent]
+  );
+
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-slate-50">
       <div className="mx-auto max-w-5xl space-y-5 px-3 py-5 sm:space-y-8 sm:px-6 sm:py-10">
@@ -395,7 +455,7 @@ export default function CustomerDashboard() {
           <FaArrowRight className="relative flex-none text-xl text-white transition group-hover:translate-x-1" />
         </Link>
 
-        <RecentOrders orders={orders.slice(0, 5)} loading={loading} onView={setSelected} />
+        <RecentOrders orders={recent} loading={loading} onView={setSelected} stats={stats} />
       </div>
 
       <OrderDetailsModal
