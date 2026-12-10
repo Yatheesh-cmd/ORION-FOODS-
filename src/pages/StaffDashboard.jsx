@@ -25,7 +25,6 @@ import {
   FaCircle,
   FaUtensils,
   FaTimes,
-  FaArrowRight,
 } from "react-icons/fa";
 import API from "../services/api";
 import {
@@ -199,7 +198,7 @@ const makeReport = ({ title, subtitle, rows, showDate, statusOf }) => {
   });
 };
 
-/* per-day staff state (status + prep checklist), kept in this browser */
+/* per-day staff state (status + prep checklist) */
 function useDayState(date) {
   const key = `staffDay:${date}`;
   const empty = { status: {}, prep: {} };
@@ -231,7 +230,7 @@ function useDayState(date) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Small UI – refined modern components                               */
+/*  Small UI                                                           */
 /* ------------------------------------------------------------------ */
 
 const BTN = {
@@ -364,7 +363,7 @@ function SectionTitle({ Icon, children, aside }) {
   );
 }
 
-/* Modal shell – modern sheet + desktop dialog */
+/* Modal shell */
 function Modal({ title, subtitle, onClose, actions, children }) {
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -388,10 +387,9 @@ function Modal({ title, subtitle, onClose, actions, children }) {
         type="button"
         aria-label="Close"
         onClick={onClose}
-        className="absolute inset-0 bg-slate-900/55 backdrop-blur-[3px] transition-opacity"
+        className="absolute inset-0 bg-slate-900/55 backdrop-blur-[3px]"
       />
       <div className="relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[1.75rem] bg-slate-50 shadow-2xl shadow-slate-900/20 ring-1 ring-slate-200/80 sm:max-h-[88vh] sm:max-w-5xl sm:rounded-3xl">
-        {/* header */}
         <div className="flex flex-none items-center justify-between gap-3 border-b border-slate-200/80 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-center gap-3.5">
             <Avatar name={title} size="h-11 w-11" text="text-base" />
@@ -409,14 +407,12 @@ function Modal({ title, subtitle, onClose, actions, children }) {
           </IconBtn>
         </div>
 
-        {/* actions bar */}
         {actions && (
           <div className="flex flex-none flex-wrap items-center gap-2 border-b border-slate-200/80 bg-white px-4 py-3 sm:px-6">
             {actions}
           </div>
         )}
 
-        {/* body */}
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</div>
       </div>
     </div>
@@ -574,7 +570,6 @@ function MealPrep({ totals, prev, prep, onToggle }) {
   );
 }
 
-/* extras totals by category */
 function ExtrasByCategory({ orders }) {
   const cats = useMemo(() => {
     const map = {};
@@ -622,7 +617,7 @@ function ExtrasByCategory({ orders }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Orders: table (lg+) and cards (below lg)                           */
+/*  Orders table + cards                                               */
 /* ------------------------------------------------------------------ */
 
 function MealPill({ n, m }) {
@@ -785,7 +780,6 @@ function OrderCard({ o, showDate, statusOf, onStatus }) {
         </div>
       </header>
 
-      {/* meals */}
       <div className="grid grid-cols-3 gap-2 px-4">
         {MEALS.map((m) => {
           const n = Number(o[m.count] || 0);
@@ -822,7 +816,6 @@ function OrderCard({ o, showDate, statusOf, onStatus }) {
         </div>
       )}
 
-      {/* location */}
       <div className="mx-4 mt-3 rounded-xl bg-slate-50/80 px-3 py-2.5 ring-1 ring-slate-100">
         <p className="mb-1 text-xs font-semibold text-slate-500">Delivery location</p>
         <div className="[&_ul]:min-w-0">
@@ -830,7 +823,6 @@ function OrderCard({ o, showDate, statusOf, onStatus }) {
         </div>
       </div>
 
-      {/* actions */}
       <footer className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">
         {phone && (
           <a
@@ -894,7 +886,7 @@ function OrdersView({ rows, showDate, emptyText, statusOf, onStatus }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Route overview                                                     */
+/*  Route                                                              */
 /* ------------------------------------------------------------------ */
 
 function RouteView({ orders, statusOf }) {
@@ -1232,7 +1224,7 @@ function CustomersView({ customers, orders }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Navigation                                                         */
+/*  Navigation + Print & Download sidebar panel                        */
 /* ------------------------------------------------------------------ */
 
 function SideNavItem({ tab, active, count, collapsed, onClick }) {
@@ -1299,6 +1291,9 @@ function Sidebar({
   onToggle,
   onSelect,
   onRefresh,
+  onPrint,
+  onPDF,
+  canExport,
 }) {
   return (
     <aside
@@ -1307,6 +1302,7 @@ function Sidebar({
       }`}
     >
       <div className="sticky top-16 flex h-[calc(100vh-4rem)] flex-col gap-5 p-3">
+        {/* brand */}
         <div
           className={`flex items-center gap-3 ${
             collapsed ? "justify-center" : "px-1 pt-1"
@@ -1325,6 +1321,7 @@ function Sidebar({
           )}
         </div>
 
+        {/* nav */}
         <nav
           role="tablist"
           aria-label="Staff sections"
@@ -1343,6 +1340,7 @@ function Sidebar({
           ))}
         </nav>
 
+        {/* day summary */}
         {!collapsed && (
           <div className="rounded-2xl bg-slate-50/80 p-4 ring-1 ring-slate-200/70">
             <p className="text-sm font-semibold text-slate-700">{dayInfo.label}</p>
@@ -1361,6 +1359,38 @@ function Sidebar({
           </div>
         )}
 
+        {/* Print & Download panel (sidebar column) */}
+        {!collapsed && (
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+            <p className="mb-3 text-sm font-semibold tracking-tight text-slate-800">
+              Print &amp; Download
+            </p>
+            <div className="flex flex-col gap-2">
+              <Btn
+                variant="dark"
+                className="w-full !py-2.5"
+                onClick={onPrint}
+                disabled={!canExport}
+              >
+                <FaPrint className="text-sm" />
+                Print
+              </Btn>
+              <Btn
+                className="w-full !py-2.5"
+                onClick={onPDF}
+                disabled={!canExport}
+              >
+                <FaFilePdf className="text-sm" />
+                Download PDF
+              </Btn>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-slate-500">
+              Exports the current day’s filtered orders.
+            </p>
+          </div>
+        )}
+
+        {/* footer actions */}
         <div
           className={`mt-auto flex gap-2 border-t border-slate-100 pt-3 ${
             collapsed ? "flex-col items-center" : "items-center"
@@ -1516,7 +1546,6 @@ export default function StaffDashboard() {
   const togglePrep = (key) =>
     updateDay((p) => ({ ...p, prep: { ...p.prep, [key]: !p.prep[key] } }));
 
-  /* orders of the selected day */
   const dayOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
     return orders
@@ -1531,7 +1560,6 @@ export default function StaffDashboard() {
       .sort((a, b) => String(a.customer?.name).localeCompare(String(b.customer?.name)));
   }, [orders, date, query]);
 
-  /* list shown after meal + status filters */
   const shownOrders = useMemo(
     () =>
       dayOrders.filter((o) => {
@@ -1594,6 +1622,7 @@ export default function StaffDashboard() {
   };
 
   const showDateBar = tab !== "customers";
+  const canExport = shownOrders.length > 0;
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[90rem] flex-col bg-slate-50 md:flex-row">
@@ -1606,6 +1635,9 @@ export default function StaffDashboard() {
         onToggle={toggleSidebar}
         onSelect={switchTab}
         onRefresh={load}
+        onPrint={onPrint}
+        onPDF={onPDF}
+        canExport={canExport}
       />
 
       <main className="min-w-0 flex-1 space-y-4 overflow-x-clip p-4 pb-28 sm:space-y-5 sm:p-6 sm:pb-28 md:pb-6">
@@ -1637,7 +1669,7 @@ export default function StaffDashboard() {
           </IconBtn>
         </header>
 
-        {/* toolbar: date, search, export */}
+        {/* toolbar: date + search only (Print/PDF moved to sidebar) */}
         {showDateBar && (
           <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm sm:p-4">
             <div className="flex flex-wrap items-center gap-3">
@@ -1683,8 +1715,8 @@ export default function StaffDashboard() {
             </div>
 
             {tab === "orders" && (
-              <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
-                <div className="relative min-w-[12rem] flex-1 sm:max-w-md">
+              <div className="border-t border-slate-100 pt-3">
+                <div className="relative w-full sm:max-w-md">
                   <FaSearch className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
                   <input
                     type="search"
@@ -1693,23 +1725,6 @@ export default function StaffDashboard() {
                     placeholder="Search name, ID, phone, address"
                     className="h-10 w-full rounded-xl border border-slate-200/80 bg-slate-50 pl-11 pr-4 text-base transition focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-teal-500/15"
                   />
-                </div>
-                <div className="ml-auto grid grid-cols-2 gap-2 sm:flex">
-                  <Btn
-                    variant="dark"
-                    className="!py-2.5"
-                    onClick={onPrint}
-                    disabled={shownOrders.length === 0}
-                  >
-                    <FaPrint className="text-sm" /> Print
-                  </Btn>
-                  <Btn
-                    className="!py-2.5"
-                    onClick={onPDF}
-                    disabled={shownOrders.length === 0}
-                  >
-                    <FaFilePdf className="text-sm" /> PDF
-                  </Btn>
                 </div>
               </div>
             )}
