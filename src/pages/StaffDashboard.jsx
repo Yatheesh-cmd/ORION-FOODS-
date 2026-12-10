@@ -23,6 +23,8 @@ import {
   FaStickyNote,
   FaLocationArrow,
   FaBoxes,
+  FaClock,
+  FaCircle,
 } from "react-icons/fa";
 import API from "../services/api";
 import {
@@ -39,21 +41,21 @@ import { OrderLocations, groupsText } from "../components/OrderLocations";
 import { OrderExtras, ExtrasSummary, extrasText } from "../components/Extras";
 
 /* ------------------------------------------------------------------ */
-/*  Constants & helpers                                                 */
+/*  Constants & helpers                                                */
 /* ------------------------------------------------------------------ */
 
 const STATUS = [
-  { id: "pending", label: "Pending", cls: "bg-slate-100 text-slate-700 ring-slate-300", dot: "bg-slate-400" },
-  { id: "preparing", label: "Preparing", cls: "bg-amber-50 text-amber-800 ring-amber-300", dot: "bg-amber-500" },
-  { id: "out", label: "Out for delivery", cls: "bg-sky-50 text-sky-800 ring-sky-300", dot: "bg-sky-500" },
-  { id: "delivered", label: "Delivered", cls: "bg-emerald-50 text-emerald-800 ring-emerald-300", dot: "bg-emerald-500" },
+  { id: "pending", label: "Pending", cls: "bg-slate-100 text-slate-700 ring-slate-300", dot: "bg-slate-400", icon: FaClock },
+  { id: "preparing", label: "Preparing", cls: "bg-amber-50 text-amber-800 ring-amber-300", dot: "bg-amber-500", icon: FaCircle },
+  { id: "out", label: "Out for delivery", cls: "bg-sky-50 text-sky-800 ring-sky-300", dot: "bg-sky-500", icon: FaTruck },
+  { id: "delivered", label: "Delivered", cls: "bg-emerald-50 text-emerald-800 ring-emerald-300", dot: "bg-emerald-500", icon: FaCheck },
 ];
 const statusMeta = (id) => STATUS.find((s) => s.id === id) || STATUS[0];
 
 const MEALS = [
-  { key: "breakfast", count: "breakfastCount", label: "Breakfast", short: "B", Icon: FaCoffee, on: "bg-amber-50 text-amber-800 ring-amber-200", solid: "bg-amber-100 text-amber-700" },
-  { key: "lunch", count: "lunchCount", label: "Lunch", short: "L", Icon: FaSun, on: "bg-sky-50 text-sky-800 ring-sky-200", solid: "bg-sky-100 text-sky-700" },
-  { key: "dinner", count: "dinnerCount", label: "Dinner", short: "D", Icon: FaMoon, on: "bg-indigo-50 text-indigo-800 ring-indigo-200", solid: "bg-indigo-100 text-indigo-700" },
+  { key: "breakfast", count: "breakfastCount", label: "Breakfast", short: "B", Icon: FaCoffee, on: "bg-amber-50 text-amber-800 ring-amber-200", solid: "bg-amber-100 text-amber-700", accent: "text-amber-600" },
+  { key: "lunch", count: "lunchCount", label: "Lunch", short: "L", Icon: FaSun, on: "bg-sky-50 text-sky-800 ring-sky-200", solid: "bg-sky-100 text-sky-700", accent: "text-sky-600" },
+  { key: "dinner", count: "dinnerCount", label: "Dinner", short: "D", Icon: FaMoon, on: "bg-indigo-50 text-indigo-800 ring-indigo-200", solid: "bg-indigo-100 text-indigo-700", accent: "text-indigo-600" },
 ];
 
 const TABS = [
@@ -77,6 +79,14 @@ const longDate = (value) => {
   const d = new Date(`${v}T00:00:00`);
   if (Number.isNaN(d.getTime())) return v;
   return d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+};
+
+const shortDate = (value) => {
+  const v = toDateInput(value);
+  if (!v) return "";
+  const d = new Date(`${v}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return v;
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 };
 
 const initials = (name) =>
@@ -144,7 +154,6 @@ function useDayState(date) {
     } catch {
       setState(empty);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   const update = useCallback(
@@ -201,19 +210,23 @@ function Chip({ active, onClick, children, className = "" }) {
 
 function StatusSelect({ value, onChange }) {
   const m = statusMeta(value);
+  const Icon = m.icon;
   return (
-    <select
-      value={m.id}
-      onChange={(e) => onChange(e.target.value)}
-      aria-label="Delivery status"
-      className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${m.cls}`}
-    >
-      {STATUS.map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.label}
-        </option>
-      ))}
-    </select>
+    <div className="relative">
+      <select
+        value={m.id}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label="Delivery status"
+        className={`cursor-pointer appearance-none rounded-full py-1.5 pl-7 pr-3 text-xs font-semibold ring-1 ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${m.cls}`}
+      >
+        {STATUS.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+      <Icon className={`pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] ${m.dot.replace('bg-', 'text-')}`} />
+    </div>
   );
 }
 
@@ -250,18 +263,20 @@ function Skeleton() {
 /*  Overview: daily tiles + meal prep cards                             */
 /* ------------------------------------------------------------------ */
 
-function Tile({ label, value, sub, Icon, tone, children }) {
+function StatCard({ label, value, sub, Icon, tone, accent, children }) {
   return (
-    <div className={`flex h-full min-h-[88px] items-center gap-3 rounded-2xl p-3.5 ring-1 ring-slate-200/70 sm:p-4 ${tone}`}>
-      <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-white/20 text-lg ring-1 ring-white/20 sm:h-11 sm:w-11">
-        <Icon />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-medium opacity-80 sm:text-sm">{label}</p>
-        <p className="text-2xl font-bold leading-tight tabular-nums sm:text-3xl">{value}</p>
-        {sub && <p className="truncate text-[11px] opacity-75 sm:text-xs">{sub}</p>}
-        {children}
+    <div className={`relative flex h-full min-h-[96px] flex-col justify-between overflow-hidden rounded-2xl p-3.5 ring-1 ring-slate-200/70 sm:p-4 ${tone}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className={`truncate text-[11px] font-semibold uppercase tracking-wide sm:text-xs ${accent || "opacity-75"}`}>{label}</p>
+          <p className="mt-1 text-2xl font-bold leading-none tabular-nums sm:text-3xl">{value}</p>
+        </div>
+        <span className={`flex h-9 w-9 flex-none items-center justify-center rounded-xl sm:h-10 sm:w-10 ${accent ? 'bg-white/25' : 'bg-white/20'} ring-1 ring-white/20`}>
+          <Icon className="text-base sm:text-lg" />
+        </span>
       </div>
+      {sub && <p className="mt-1.5 truncate text-[11px] opacity-75 sm:text-xs">{sub}</p>}
+      {children}
     </div>
   );
 }
@@ -271,24 +286,53 @@ function Overview({ orders, totals, groupCount, pending, delivered }) {
   const pct = orders ? Math.round((delivered / orders) * 100) : 0;
   return (
     <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-      <Tile label="Total orders" value={orders} Icon={FaClipboardList} tone="bg-teal-800 text-white" sub={`${delivered} delivered`} />
-      <Tile label="Total meals" value={mealsTotal} Icon={FaBoxes} tone="bg-white text-slate-900" sub={`B ${totals.breakfast} · L ${totals.lunch} · D ${totals.dinner}`} />
-      <Tile label="Delivery areas" value={groupCount} Icon={FaMapMarkerAlt} tone="bg-sky-50 text-slate-900" sub="grouped locations" />
-      <Tile label="Pending deliveries" value={pending} Icon={FaTruck} tone="bg-amber-50 text-slate-900">
-        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-amber-200/70" aria-label={`${pct}% delivered`}>
-          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+      <StatCard
+        label="Total orders"
+        value={orders}
+        Icon={FaClipboardList}
+        tone="bg-gradient-to-br from-teal-700 to-teal-900 text-white"
+        accent="text-teal-200"
+        sub={`${delivered} delivered · ${pending} pending`}
+      />
+      <StatCard
+        label="Total meals"
+        value={mealsTotal}
+        Icon={FaBoxes}
+        tone="bg-white text-slate-900"
+        accent="text-slate-500"
+        sub={`B ${totals.breakfast} · L ${totals.lunch} · D ${totals.dinner}`}
+      />
+      <StatCard
+        label="Delivery areas"
+        value={groupCount}
+        Icon={FaMapMarkerAlt}
+        tone="bg-sky-50 text-slate-900"
+        accent="text-sky-700"
+        sub="grouped locations"
+      />
+      <StatCard
+        label="Pending deliveries"
+        value={pending}
+        Icon={FaTruck}
+        tone="bg-amber-50 text-slate-900"
+        accent="text-amber-700"
+      >
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-amber-200/70" aria-label={`${pct}% delivered`}>
+          <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${pct}%` }} />
         </div>
-      </Tile>
+        <p className="mt-1 text-[10px] font-medium text-amber-800">{pct}% delivered</p>
+      </StatCard>
     </section>
   );
 }
 
 function Delta({ now, prev }) {
   const d = now - prev;
-  if (d === 0) return <span className="text-slate-500">same as yesterday</span>;
+  if (d === 0) return <span className="text-slate-400">same as yesterday</span>;
   return (
-    <span className={d > 0 ? "text-emerald-700" : "text-rose-600"}>
-      {d > 0 ? "▲" : "▼"} {Math.abs(d)} vs yesterday
+    <span className={`inline-flex items-center gap-1 font-medium ${d > 0 ? "text-emerald-700" : "text-rose-600"}`}>
+      <span className="text-[10px]">{d > 0 ? "▲" : "▼"}</span>
+      {Math.abs(d)} vs yesterday
     </span>
   );
 }
@@ -300,9 +344,9 @@ function MealPrep({ totals, prev, prep, onToggle }) {
         const done = !!prep[m.key];
         const n = totals[m.key];
         return (
-          <div key={m.key} className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <div key={m.key} className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:shadow-md sm:p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className={`flex h-8 w-8 items-center justify-center rounded-lg text-sm sm:h-10 sm:w-10 sm:text-base ${m.solid}`}>
+              <span className={`flex h-9 w-9 items-center justify-center rounded-xl text-sm sm:h-11 sm:w-11 sm:text-base ${m.solid}`}>
                 <m.Icon />
               </span>
               <span className="text-3xl font-bold leading-none tabular-nums text-slate-900 sm:text-4xl">{n}</span>
@@ -315,14 +359,14 @@ function MealPrep({ totals, prev, prep, onToggle }) {
               type="button"
               onClick={() => onToggle(m.key)}
               aria-pressed={done}
-              className={`mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold ring-1 ring-inset transition sm:text-sm ${
+              className={`mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold ring-1 ring-inset transition sm:text-sm ${
                 done
-                  ? "bg-emerald-600 text-white ring-emerald-600"
+                  ? "bg-emerald-600 text-white ring-emerald-600 hover:bg-emerald-700"
                   : "bg-slate-50 text-slate-600 ring-slate-200 hover:bg-slate-100"
               }`}
             >
               {done ? <FaCheck className="text-[11px]" /> : <span className="h-2 w-2 rounded-full bg-amber-500" />}
-              {done ? "Prepared" : "Pending"}
+              {done ? "Prepared" : "Mark prepared"}
             </button>
           </div>
         );
@@ -352,7 +396,7 @@ function ExtrasByCategory({ orders }) {
   if (cats.length === 0) return null;
   return (
     <section className="rounded-2xl border border-orange-200 bg-orange-50/50 p-3.5 sm:p-4">
-      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-orange-700">Extras by category</p>
+      <p className="mb-2.5 text-xs font-bold uppercase tracking-wide text-orange-700">Extras by category</p>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {cats.map(([cat, v]) => (
           <div key={cat} className="rounded-xl bg-white p-3 ring-1 ring-orange-100">
@@ -390,13 +434,13 @@ function MealPill({ n, m }) {
 
 function OrdersTable({ rows, showDate, statusOf, onStatus }) {
   const s = sumMeals(rows);
-  const th = "px-3 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500";
-  const td = "px-3 py-3 text-sm text-slate-700 align-top";
+  const th = "px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500";
+  const td = "px-4 py-3.5 text-sm text-slate-700 align-top";
   const cols = (showDate ? 1 : 0) + 3;
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
       <table className="min-w-full divide-y divide-slate-200">
-        <thead className="bg-slate-50">
+        <thead className="bg-slate-50/80">
           <tr>
             {showDate && <th className={th}>Date</th>}
             <th className={th}>Customer</th>
@@ -416,10 +460,10 @@ function OrdersTable({ rows, showDate, statusOf, onStatus }) {
             const note = noteOf(o);
             return (
               <tr key={o._id} className="transition hover:bg-teal-50/40">
-                {showDate && <td className={`${td} whitespace-nowrap`}>{prettyDate(o.date)}</td>}
+                {showDate && <td className={`${td} whitespace-nowrap text-slate-500`}>{prettyDate(o.date)}</td>}
                 <td className={td}>
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-teal-50 text-sm font-semibold text-teal-800">
+                    <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-teal-50 text-sm font-semibold text-teal-800 ring-1 ring-teal-100">
                       {initials(o.customer?.name)}
                     </span>
                     <div className="min-w-0">
@@ -430,7 +474,7 @@ function OrdersTable({ rows, showDate, statusOf, onStatus }) {
                     </div>
                   </div>
                 </td>
-                <td className={`${td} max-w-[12rem]`}>{o.customer?.address || "—"}</td>
+                <td className={`${td} max-w-[12rem] text-slate-600`}>{o.customer?.address || "—"}</td>
                 <td className={`${td} max-w-[16rem]`}>
                   <OrderLocations order={o} fallback={o.customer?.location} variant="compact" />
                 </td>
@@ -443,7 +487,7 @@ function OrdersTable({ rows, showDate, statusOf, onStatus }) {
                   <OrderExtras order={o} />
                   {note && (
                     <p className="mt-1 flex gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900 ring-1 ring-amber-100">
-                      <FaStickyNote className="mt-0.5 flex-none" /> {note}
+                      <FaStickyNote className="mt-0.5 flex-none text-amber-600" /> {note}
                     </p>
                   )}
                 </td>
@@ -458,12 +502,12 @@ function OrdersTable({ rows, showDate, statusOf, onStatus }) {
         </tbody>
         <tfoot className="bg-teal-50">
           <tr>
-            <td colSpan={cols} className="px-3 py-3 text-sm font-bold text-teal-900">
+            <td colSpan={cols} className="px-4 py-3.5 text-sm font-bold text-teal-900">
               Total · {rows.length} orders
             </td>
-            <td className="px-3 py-3 text-center text-sm font-bold tabular-nums text-teal-900">{s.breakfast}</td>
-            <td className="px-3 py-3 text-center text-sm font-bold tabular-nums text-teal-900">{s.lunch}</td>
-            <td className="px-3 py-3 text-center text-sm font-bold tabular-nums text-teal-900">{s.dinner}</td>
+            <td className="px-4 py-3.5 text-center text-sm font-bold tabular-nums text-teal-900">{s.breakfast}</td>
+            <td className="px-4 py-3.5 text-center text-sm font-bold tabular-nums text-teal-900">{s.lunch}</td>
+            <td className="px-4 py-3.5 text-center text-sm font-bold tabular-nums text-teal-900">{s.dinner}</td>
             <td colSpan={statusOf ? 2 : 1} />
           </tr>
         </tfoot>
@@ -479,25 +523,37 @@ function OrderCard({ o, showDate, statusOf, onStatus }) {
   const note = noteOf(o);
   const loc = o.customer?.location;
   const status = statusOf ? statusMeta(statusOf(o)) : null;
+  const StatusIcon = status?.icon;
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
       {/* identity */}
-      <header className="flex items-start gap-3 px-3.5 pt-3.5">
-        <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-teal-50 text-sm font-semibold text-teal-800">
+      <header className="flex items-start gap-3 px-4 pt-4">
+        <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-teal-50 text-sm font-semibold text-teal-800 ring-1 ring-teal-100">
           {initials(o.customer?.name)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-semibold leading-tight text-slate-900">{o.customer?.name || "—"}</p>
-          {showDate && <p className="text-xs font-medium text-teal-700">{prettyDate(o.date)}</p>}
-          <p className="text-sm text-slate-500">{phone || "—"}</p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-lg font-semibold leading-tight text-slate-900">{o.customer?.name || "—"}</p>
+              {showDate && <p className="text-xs font-medium text-teal-700">{prettyDate(o.date)}</p>}
+            </div>
+            {status && (
+              <span className={`inline-flex flex-none items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${status.cls}`}>
+                <StatusIcon className="text-[9px]" />
+                {status.label}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 flex items-center gap-1 text-sm text-slate-500">
+            <FaPhoneAlt className="text-[10px] text-slate-400" /> {phone || "—"}
+          </p>
           {address && <p className="mt-0.5 text-sm leading-snug text-slate-600">{address}</p>}
         </div>
-        {status && <span className={`mt-1 h-2.5 w-2.5 flex-none rounded-full ${status.dot}`} title={status.label} />}
       </header>
 
       {/* meals */}
-      <div className="grid grid-cols-3 gap-2 px-3.5 pt-3">
+      <div className="grid grid-cols-3 gap-2 px-4 pt-3">
         {MEALS.map((m) => {
           const n = Number(o[m.count] || 0);
           return (
@@ -508,7 +564,7 @@ function OrderCard({ o, showDate, statusOf, onStatus }) {
               }`}
             >
               <span className="flex flex-col">
-                <m.Icon className="text-xs" />
+                <m.Icon className={`text-xs ${n > 0 ? m.accent : ''}`} />
                 <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide">{m.label}</span>
               </span>
               <span className="text-2xl font-bold leading-none tabular-nums">{n}</span>
@@ -518,7 +574,7 @@ function OrderCard({ o, showDate, statusOf, onStatus }) {
       </div>
 
       {(hasExtras || note) && (
-        <div className="mx-3.5 mt-3 space-y-2 rounded-xl border border-orange-200 bg-orange-50/60 px-3 py-2">
+        <div className="mx-4 mt-3 space-y-2 rounded-xl border border-orange-200 bg-orange-50/60 px-3 py-2.5">
           {hasExtras && (
             <div>
               <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-orange-700">Special extras</p>
@@ -534,7 +590,7 @@ function OrderCard({ o, showDate, statusOf, onStatus }) {
       )}
 
       {/* location */}
-      <div className="mt-3 border-t border-slate-100 bg-slate-50/70 px-3.5 py-3">
+      <div className="mt-3 border-t border-slate-100 bg-slate-50/70 px-4 py-3">
         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">Delivery location</p>
         <div className="[&_ul]:min-w-0">
           <OrderLocations order={o} fallback={loc} variant="compact" />
@@ -542,11 +598,11 @@ function OrderCard({ o, showDate, statusOf, onStatus }) {
       </div>
 
       {/* actions */}
-      <footer className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-3.5 py-3">
+      <footer className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">
         {phone && (
           <a
             href={`tel:${phone}`}
-            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition active:scale-95"
+            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-700 active:scale-95"
           >
             <FaPhoneAlt className="text-xs" /> Call
           </a>
@@ -565,8 +621,12 @@ function OrderCard({ o, showDate, statusOf, onStatus }) {
 function OrdersView({ rows, showDate, emptyText, statusOf, onStatus }) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-12 text-center text-base text-slate-500">
-        {emptyText}
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-16 text-center">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
+          <FaClipboardList className="text-xl text-slate-400" />
+        </div>
+        <p className="text-base font-medium text-slate-600">{emptyText}</p>
+        <p className="mt-1 text-sm text-slate-400">Try changing filters or selecting another date.</p>
       </div>
     );
   }
@@ -615,27 +675,30 @@ function RouteView({ orders, statusOf }) {
 
   if (orders.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-12 text-center text-base text-slate-500">
-        No deliveries on this date.
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-16 text-center">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
+          <FaRoute className="text-xl text-slate-400" />
+        </div>
+        <p className="text-base font-medium text-slate-600">No deliveries on this date.</p>
       </div>
     );
   }
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div>
           <p className="text-base font-semibold text-slate-900">
             {groups.length} delivery {groups.length === 1 ? "area" : "areas"} · {orders.length} orders
           </p>
-          <p className="text-sm text-slate-500">Opens Google Maps with up to 10 stops in order.</p>
+          <p className="mt-0.5 text-sm text-slate-500">Opens Google Maps with up to 10 stops in order.</p>
         </div>
         {routeUrl ? (
           <a
             href={routeUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-teal-800"
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-teal-800"
           >
             <FaRoute /> Start route in Google Maps
           </a>
@@ -650,7 +713,7 @@ function RouteView({ orders, statusOf }) {
           const done = g.orders.filter((o) => statusOf(o) === "delivered").length;
           const pct = Math.round((done / g.orders.length) * 100);
           return (
-            <article key={g.key} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <article key={g.key} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md">
               <div className="flex items-start gap-3">
                 <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-teal-700 text-sm font-bold text-white">
                   {i + 1}
@@ -671,7 +734,7 @@ function RouteView({ orders, statusOf }) {
                       <span className="truncate text-slate-700">{o.customer?.name || "—"}</span>
                     </span>
                     {o.customer?.phone && (
-                      <a href={`tel:${o.customer.phone}`} aria-label={`Call ${o.customer?.name || "customer"}`} className="flex-none text-emerald-700">
+                      <a href={`tel:${o.customer.phone}`} aria-label={`Call ${o.customer?.name || "customer"}`} className="flex-none rounded-full p-1 text-emerald-700 hover:bg-emerald-50">
                         <FaPhoneAlt className="text-xs" />
                       </a>
                     )}
@@ -680,7 +743,7 @@ function RouteView({ orders, statusOf }) {
               </ul>
 
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+                <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${pct}%` }} />
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-500">{done}/{g.orders.length} delivered</span>
@@ -773,27 +836,31 @@ function CustomersView({ customers, orders }) {
         </div>
 
         {list.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-slate-300 bg-white py-12 text-center text-base text-slate-500">
-            No customers found.
-          </p>
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
+              <FaUsers className="text-xl text-slate-400" />
+            </div>
+            <p className="text-base font-medium text-slate-600">No customers found.</p>
+            <p className="mt-1 text-sm text-slate-400">Try a different search term.</p>
+          </div>
         ) : (
           <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             {list.map((c) => {
               const st = stats[c._id];
               const last = st?.last;
               return (
-                <li key={c._id} className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4">
+                <li key={c._id} className="flex items-center justify-between gap-3 px-3 py-3.5 transition hover:bg-slate-50/70 sm:px-4">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-teal-50 text-base font-semibold text-teal-800">
+                    <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-teal-50 text-base font-semibold text-teal-800 ring-1 ring-teal-100">
                       {(c.name || "?").charAt(0).toUpperCase()}
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-base font-medium text-slate-900">{c.name || "Unknown"}</p>
                       <p className="truncate text-xs text-slate-500 sm:text-sm">
-                        {c.customerId} · {c.phone || "no phone"} · {st?.count || 0} orders
+                        {c.customerId} · {c.phone || "no phone"} · <span className="font-medium text-teal-700">{st?.count || 0} orders</span>
                       </p>
                       {last && (
-                        <p className="truncate text-xs text-teal-700">
+                        <p className="truncate text-xs text-slate-500">
                           Last: {prettyDate(last.date)} · B {last.breakfastCount || 0} L {last.lunchCount || 0} D {last.dinnerCount || 0}
                         </p>
                       )}
@@ -835,7 +902,7 @@ function CustomersView({ customers, orders }) {
         </div>
         <div className="flex items-center gap-2">
           {selected.phone && (
-            <a href={`tel:${selected.phone}`} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white">
+            <a href={`tel:${selected.phone}`} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700">
               <FaPhoneAlt className="text-xs" /> Call
             </a>
           )}
@@ -844,9 +911,9 @@ function CustomersView({ customers, orders }) {
               href={mapsLink(selected.location.lat, selected.location.lng)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-sky-700 hover:underline"
+              className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3.5 py-2 text-sm font-medium text-sky-700 ring-1 ring-sky-100 hover:bg-sky-100"
             >
-              Open in Maps <FaExternalLinkAlt className="text-xs" />
+              <FaMapMarkerAlt className="text-xs" /> Map
             </a>
           )}
         </div>
@@ -937,7 +1004,7 @@ function Sidebar({ tab, counts, dayInfo, collapsed, refreshing, onToggle, onSele
           </span>
           {!collapsed && (
             <div className="min-w-0 leading-tight">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Staff</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Staff</p>
               <h2 className="truncate text-lg font-semibold text-slate-900">Dashboard</h2>
             </div>
           )}
@@ -947,7 +1014,7 @@ function Sidebar({ tab, counts, dayInfo, collapsed, refreshing, onToggle, onSele
           {collapsed ? (
             <div className="mx-auto h-px w-8 bg-slate-200" aria-hidden="true" />
           ) : (
-            <p className="px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Menu</p>
+            <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Menu</p>
           )}
           <nav role="tablist" aria-label="Staff sections" aria-orientation="vertical" className="flex flex-col gap-1.5">
             {TABS.map((t) => (
@@ -966,7 +1033,7 @@ function Sidebar({ tab, counts, dayInfo, collapsed, refreshing, onToggle, onSele
             <p className="mt-0.5 text-sm tabular-nums text-slate-500">
               B {dayInfo.breakfast} · L {dayInfo.lunch} · D {dayInfo.dinner}
             </p>
-            <p className="mt-1 text-xs font-medium text-emerald-700">{dayInfo.delivered} delivered · {dayInfo.pending} pending</p>
+            <p className="mt-1.5 text-xs font-medium text-emerald-700">{dayInfo.delivered} delivered · {dayInfo.pending} pending</p>
           </div>
         )}
 
@@ -1189,7 +1256,7 @@ export default function StaffDashboard() {
         {/* compact header */}
         <header className="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-teal-700 to-teal-900 px-4 py-3 text-white shadow-md sm:px-6 sm:py-4">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-200">Staff Dashboard</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-teal-200">Staff Dashboard</p>
             <h1 className="truncate text-xl font-semibold sm:text-2xl">{activeTab.label}</h1>
             <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-teal-100 sm:text-sm">
               <FaRegCalendarAlt className="flex-none" />
